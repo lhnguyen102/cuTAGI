@@ -7,7 +7,9 @@ glossary covers the language used in the transformer training work.
 ## Language
 
 **Readout**:
-The final Linear layer that maps the hidden width to the vocabulary width.
+A final layer whose output an observation model observes. A net may have
+several, such as a policy readout and a value readout; in the language model it
+maps the hidden width to the vocabulary width.
 _Avoid_: output layer, head, classifier
 
 **Path units**:
@@ -30,8 +32,8 @@ Training in which the readout computes, ships and updates only the path units,
 yielding the same posterior as the dense path.
 
 **Kernel parity**:
-Evaluation level one: a new kernel reproduces the old kernel's outputs on the
-same inputs, to a stated tolerance.
+Evaluation level one: a new kernel or layer reproduces the old one's outputs on
+the same inputs, to a stated tolerance.
 _Avoid_: unit check, check 1
 
 **Cross-entropy check**:
@@ -42,3 +44,48 @@ _Avoid_: training check, check 3
 **Metric iteration**:
 A training step on which sampled metrics are computed. It runs the dense path
 so the full vocabulary distribution is available.
+
+## Layer rebuild
+
+**Moments**:
+The mean and variance of one tensor in the forward pass, always carried as a
+pair.
+_Avoid_: Gaussian, hidden states, states
+
+**Moments delta**:
+The mean and variance corrections of one tensor in the backward pass.
+_Avoid_: Deltas, delta states
+
+**Observation model**:
+The rule that turns an observation of an output tensor into that output's
+moments delta.
+_Avoid_: output updater
+
+**Innovation**:
+The gap between an observation and the predicted mean of the readout output.
+_Avoid_: residual, error
+
+**Output delta**:
+The moments delta an observation model writes at a readout: the innovation
+divided by the predicted variance plus the observation noise variance.
+_Avoid_: innovation, output update
+
+**Primitive**:
+An operation whose moments compose exactly from its inputs' moments: add,
+multiply by a constant, layout views, and the Gaussian product with a known
+covariance.
+
+**Native layer**:
+A layer whose moments are derived by hand because they do not compose from
+primitives.
+
+**Frozen layer**:
+A layer whose weights are point estimates with no variance and receive no
+update.
+
+**Legacy**:
+The layer code in place before the rebuild. It stays untouched until cutover.
+
+**Cutover**:
+The switch after which the rebuilt layers serve the existing user imports and
+the legacy versions of those layers are deleted.
