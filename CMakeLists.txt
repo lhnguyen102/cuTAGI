@@ -26,7 +26,7 @@ endif()
 # ------------------------------------------------------------------------------
 # C++ Compiler Setup
 # ------------------------------------------------------------------------------
-set(CMAKE_CXX_STANDARD 14)
+set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)  # Disable GNU extensions
 
@@ -102,7 +102,7 @@ find_library(
     "${CUDA_TOOLKIT_ROOT_DIR}/lib"
 )
 
-set(CMAKE_CUDA_STANDARD 14)
+set(CMAKE_CUDA_STANDARD 17)
 set(CMAKE_CUDA_STANDARD_REQUIRED ON)
 set(CMAKE_CUDA_EXTENSIONS OFF)
 set(CUDA_LINK_LIBRARIES_KEYWORD PUBLIC)
@@ -231,6 +231,21 @@ if(CMAKE_CUDA_COMPILER)
 
   # TODO: Remove when releasing new version
   pybind11_add_module(cutagi "src/bindings/main_bindings.cpp")
+
+  # Layer rebuild on CuTe (docs/cute_tagi). sm_80+ only: cp.async and TF32 MMA.
+  file(GLOB_RECURSE STEALTH_SOURCES
+      stealth/src/*.cu
+      stealth/src/*.cpp
+      stealth/bindings/*.cpp
+  )
+  pybind11_add_module(cutagi_stealth ${STEALTH_SOURCES})
+  set_target_properties(cutagi_stealth PROPERTIES CUDA_ARCHITECTURES "80;86")
+  target_include_directories(cutagi_stealth PRIVATE
+      stealth/include
+      extern/cutlass/include
+  )
+  target_compile_definitions(cutagi_stealth PRIVATE CUTAGI_VERSION="${CUTAGI_VERSION}")
+  target_compile_options(cutagi_stealth PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:${CUDA_NVCC_FLAGS}>)
 else()
   add_library(cutagi_lib STATIC ${CPU_SOURCES})
   target_link_libraries(cutagi_lib PRIVATE ${CMAKE_DL_LIBS})

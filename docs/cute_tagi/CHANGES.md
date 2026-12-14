@@ -24,4 +24,8 @@ edited: files changed (design sections, phase files)
 
 ## Entries
 
-(none yet)
+### C1  2026-12-13  found in pr01.1  ->  affects design only
+what:   the pybind module is the top-level `cutagi_stealth`, not the submodule `cutagi.stealth`
+why:    separate CMake target (sm 80;86) next to legacy `cutagi` (75;80;86); pr01.1 and pr02.1
+        already name it `cutagi_stealth`. no D-number: naming fix, no decision changed
+edited: 2026-12-13_design.md sec 3, 4, 10
