@@ -24,3 +24,13 @@ python -m test.stealth.main -k bit    1 pass (test_bit_equal_rejects_one_ulp)
 test.py_unit.main                     68 OK (was 74 before C2: discovery picked up test/stealth)
 build/run_tests                       127 pass
 ```
+
+## Phase 3
+
+B1 numbers: [b1_results.md](b1_results.md).
+```
+command                               result
+python -m test.py_unit.main           68 OK
+build/run_tests                       127 pass
+python -m test.stealth.main           6 pass
+```
