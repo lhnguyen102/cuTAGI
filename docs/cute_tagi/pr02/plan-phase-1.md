@@ -3,7 +3,7 @@
 design: sec 5.1, 5.2, D7, D8 · depends: pr01 · branch: cute/pr02
 
 ## Changes from earlier PRs
-none
+- C3: pass abs_a_abs_b_row = max over k, n of |mu_a[m,k] mu_b[k,n]|, shape (M, 1)
 
 ## Objective
 the MomentGemm math exists once, in the CPU adapter, and matches the float64 reference.

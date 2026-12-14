@@ -3,7 +3,7 @@
 design: sec 5.2 (CuTe), D5, D8 · depends: pr02.1 · branch: cute/pr02
 
 ## Changes from earlier PRs
-none
+- C3: pass abs_a_abs_b_row = max over k, n of |mu_a[m,k] mu_b[k,n]|, shape (M, 1)
 
 ## Objective
 the CUDA adapter of MomentGemm: one CuTe kernel per op with both accumulators, matching the CPU

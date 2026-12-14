@@ -13,3 +13,14 @@ test.py_unit.main             base 68 OK    -> C++17 68 OK
 build/run_tests               base 127 pass -> C++17 127 pass
 legacy compiler warnings      base 1 -> C++17 1 (same: src/common.cpp:11 unused getcwd result)
 ```
+
+## Phase 2
+
+```
+command                               result
+python -m test.stealth.main           6 pass
+python -m test.stealth.main --cpu     6 pass (requires_cuda tests skipped)
+python -m test.stealth.main -k bit    1 pass (test_bit_equal_rejects_one_ulp)
+test.py_unit.main                     68 OK (was 74 before C2: discovery picked up test/stealth)
+build/run_tests                       127 pass
+```

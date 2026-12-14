@@ -27,8 +27,11 @@ if __name__ == "__main__":
     remaining_args = set_cpu_only_flag()
 
     # Load test files start with `test_` and run them
+    py_unit_dir = os.path.dirname(os.path.abspath(__file__))
     test_suite = unittest.defaultTestLoader.discover(
-        start_dir=".", pattern="test_*.py"
+        start_dir=py_unit_dir,
+        pattern="test_*.py",
+        top_level_dir=os.path.join(py_unit_dir, "..", ".."),
     )
 
     runner = unittest.TextTestRunner(verbosity=2, failfast=True)
