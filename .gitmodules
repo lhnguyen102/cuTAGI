@@ -5,3 +5,7 @@
 [submodule "extern/googletest"]
 	path = extern/googletest
 	url = https://github.com/google/googletest.git
+[submodule "extern/cutlass"]
+	path = extern/cutlass
+	url = https://github.com/NVIDIA/cutlass.git
+	shallow = true

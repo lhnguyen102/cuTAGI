@@ -24,4 +24,32 @@ edited: files changed (design sections, phase files)
 
 ## Entries
 
-(none yet)
+### C4  2026-12-13  found in pr01.3  ->  affects pr12 (V5 baselines)
+what:   B1 runs benchmarks/stealth/b1_legacy_step.py (10 warmup + 50 timed train steps, random
+        batches, B=128), not the example scripts: ResNet-18 as in cifar_resnet_bench.py, the
+        mnist_bench.py MLP re-declared. ms/iter from a plain run, kernel groups from an nsys
+        run, 30 s idle before each
+why:    resnet18_cifar10.py trains CNN_NET (ResNet-18 commented out); cifar_resnet_bench.py
+        (B=256) and mnist_bench.py run full epochs with no step limit or timing and import
+        torchvision, which the conda env pytagi2 lacks; hot back-to-back runs differed by 4%
+edited: pr01/plan-phase-3 files list (driver + package __init__); design sec 6 (B1 numbers);
+        pr12/plan-phase-1.md, pr12/plan-phase-3.md
+
+### C3  2026-12-13  found in pr01.2  ->  affects pr02 (first D2 callers)
+what:   D2 (|mu_a||mu_b|)_row = max over k, n of |mu_a[m,k] mu_b[k,n]| per output row m
+why:    D2 did not say max, mean or sum; the sum over K gives a gate ~K^1.5 looser (Ha: max)
+edited: 2026-12-13_design.md D2; test/stealth/tolerance.py docstring
+
+### C2  2026-12-13  found in pr01.2  ->  affects every later phase's legacy test count
+what:   test/py_unit/main.py discovers only test/py_unit (was: the current directory). exception
+        to D9 "legacy untouched"
+why:    run from the repo root it also ran test/stealth: 74 tests instead of base 68, so "same
+        pass count as base" would drift as stealth tests are added
+edited: test/py_unit/main.py; no phase file (the legacy count stays 68); D9 text kept: only
+        the test runner changed, no legacy layer, kernel or binding
+
+### C1  2026-12-13  found in pr01.1  ->  affects design only
+what:   the pybind module is the top-level `cutagi_stealth`, not the submodule `cutagi.stealth`
+why:    separate CMake target (sm 80;86) next to legacy `cutagi` (75;80;86); pr01.1 and pr02.1
+        already name it `cutagi_stealth`. no D-number: naming fix, no decision changed
+edited: 2026-12-13_design.md sec 3, 4, 10
