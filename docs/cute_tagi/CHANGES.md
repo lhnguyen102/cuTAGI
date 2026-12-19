@@ -24,6 +24,15 @@ edited: files changed (design sections, phase files)
 
 ## Entries
 
+### C5  2026-12-19  found in pr02.1  ->  affects pr02 (phase 2), pr12 (phase 2)
+what:   MomentsView / MomentsDeltaView = plain struct: two pointers + MatrixLayout {rows, cols,
+        row_stride, col_stride}. not a CuTe tensor pair. the CUDA kernels build cute::Tensor
+        from it inside the .cu files. two strides cannot express im2col, so the implicit
+        im2col layout (pr12.2) is a cute::Layout on the CUDA side, not in moments_view.h
+why:    CuTe headers do not compile without the CUDA toolkit, and the CPU adapter takes the same
+        views. CI builds CPU-only wheels (macOS, Windows); cutagi_stealth is not in them yet
+edited: 2026-12-13_design.md sec 5.1, 5.2; pr02/plan-phase-2.md, pr12/plan-phase-2.md
+
 ### C4  2026-12-13  found in pr01.3  ->  affects pr12 (V5 baselines)
 what:   B1 runs benchmarks/stealth/b1_legacy_step.py (10 warmup + 50 timed train steps, random
         batches, B=128), not the example scripts: ResNet-18 as in cifar_resnet_bench.py, the

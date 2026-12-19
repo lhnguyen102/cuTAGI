@@ -24,12 +24,18 @@ def _assert_within(new, ref, tol, name):
         )
 
 
+def largest_product_per_row(a, b):
+    """max over k, n of |a[m, k] b[k, n]| for each row m, shape (M, 1)."""
+    largest_b = np.abs(np.asarray(b, dtype=np.float64)).max(axis=1)
+    products = np.abs(np.asarray(a, dtype=np.float64)) * largest_b
+    return products.max(axis=1, keepdims=True)
+
+
 def assert_mu_close(new, ref, K, abs_a_abs_b_row):
     """|new - ref| <= RTOL |ref| + MU_ATOL_PER_SQRT_K sqrt(K) abs_a_abs_b_row.
 
-    abs_a_abs_b_row: max over k, n of |mu_a[m, k] mu_b[k, n]| for each output
-    row m, shape (M, 1) for an (M, N) ref. It keeps the gate meaningful where
-    the sum over K cancels to ~0.
+    abs_a_abs_b_row: largest_product_per_row(mu_a, mu_b). It keeps the gate
+    meaningful where the sum over K cancels to ~0.
     """
     ref64 = np.asarray(ref, dtype=np.float64)
     atol = MU_ATOL_PER_SQRT_K * np.sqrt(K) * np.asarray(abs_a_abs_b_row)
