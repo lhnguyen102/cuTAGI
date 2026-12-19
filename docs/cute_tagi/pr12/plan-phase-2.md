@@ -3,7 +3,10 @@
 design: sec 5.2 (Conv2d step 2, TF32 atom), 5.3 · depends: pr12.1 · branch: cute/pr12
 
 ## Changes from earlier PRs
-none
+- C5: MomentsView is a plain 2-stride struct without CuTe; it cannot express im2col. build the
+  implicit im2col cute::Layout in moment_gemm.cu from the conv geometry
+- C8: cuBLAS beats the FP32 CuTe kernel on most large shapes. the implicit conv competes with
+  explicit im2col + cuBLAS. TF32 needs a cuBLAS TF32 candidate too (cublasSetMathMode)
 
 ## Objective
 Conv2d stops materialising the im2col buffer, and TF32 tensor cores become an opt-in tuner
@@ -19,8 +22,7 @@ out: bf16, fused attention
 ## Files
 ```
 stealth/
-├── include/stealth/moments_view.h   + implicit im2col layout
-├── src/kern/cuda/moment_gemm.cu     + implicit conv, TF32 atom
+├── src/kern/cuda/moment_gemm.cu     + implicit im2col cute::Layout, implicit conv, TF32 atom
 ├── include/stealth/tune/registry.h  + conv + tf32 candidates
 └── src/net.cpp                      + set_tf32
 pytagi/stealth/sequential.py         + set_tf32

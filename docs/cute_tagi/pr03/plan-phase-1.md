@@ -3,7 +3,10 @@
 design: sec 2, 5.5, 5.8, D12, D21 · depends: pr02 · branch: cute/pr03
 
 ## Changes from earlier PRs
-none
+- C6: kern:: has no Stream argument yet. add it to moment_gemm.h and provider.h with Ctx
+- C7: Workspace exists (stealth/workspace.h); Ctx.ws refers to it. Linear gets its Cfg from
+  tune::pick_moment_gemm_* (CUDA only), then passes Cfg + Workspace to kern::. Stream must also
+  reach cublas_ref.cu (cublasSetStream) and tune/moment_gemm.cpp (timed runs)
 
 ## Objective
 a user builds `pytagi.stealth.Sequential(Linear(...))`, runs forward and backward from a given
@@ -12,7 +15,7 @@ output delta, and gets the same mu, var and deltas as legacy Linear.
 ## Scope
 in:
 - `layer.h`: Layer (out_shape, forward, backward, param_delta, params, set_option,
-  diagnostics), Ctx, Saved, Params
+  diagnostics), Ctx, Saved, Params; Stream argument on kern::moment_gemm_* (C6)
 - `layers/linear`: forward = moment_gemm_fwd + bias; backward = bwd_in; param_delta = bwd_par;
   weight [out, in], bias [out] (D12)
 - `net.h` Net as a plain chain (layers in order; no Tracer, no fan-out yet):
@@ -29,9 +32,11 @@ stealth/
 ├── include/stealth/
 │   ├── layer.h                      NEW  Layer, Ctx, Saved, Params
 │   ├── net.h                        NEW  chain Net
+│   ├── kern/{moment_gemm,provider}.h  + Stream
 │   └── layers/linear.h              NEW
 ├── src/
 │   ├── net.cpp                      NEW
+│   ├── kern/cuda/moment_gemm.cu     + Stream
 │   └── layers/linear.cpp            NEW
 └── bindings/net.cpp  linear.cpp     NEW
 pytagi/stealth/

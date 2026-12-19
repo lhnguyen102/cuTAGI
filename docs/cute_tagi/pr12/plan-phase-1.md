@@ -5,6 +5,8 @@ design: sec 2 (fused jcb), 5.2 (GemmEpi), 5.6 (passes), 11.3 · depends: pr07, p
 ## Changes from earlier PRs
 - C4: B1 = benchmarks/stealth/b1_legacy_step.py workloads (ResNet-18 from tagi_resnet_model,
   TAGI_FNN MLP, B=128, random batches, 10 + 50 steps); time the stealth nets on the same inputs
+- C8: the tuner picks cuBLAS for most large GEMMs. the fused act must also run there:
+  finish_parts in moment_gemm.cu is its epilogue (bias, var scale)
 
 ## Objective
 the Planner removes the separate activation and add passes by fusing them into the MomentGemm

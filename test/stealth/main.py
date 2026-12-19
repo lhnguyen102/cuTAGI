@@ -1,6 +1,7 @@
 import argparse
 import os
 import sys
+import tempfile
 import unittest
 
 STEALTH_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -27,6 +28,10 @@ if __name__ == "__main__":
     args = parse_args()
     # devices.py reads this when the test modules are imported by discover().
     os.environ["TEST_CPU_ONLY"] = "1" if args.cpu else "0"
+
+    # The tuner caches its picks here instead of in the user's ~/.cache.
+    cache_home = tempfile.TemporaryDirectory()
+    os.environ["XDG_CACHE_HOME"] = cache_home.name
 
     loader = unittest.TestLoader()
     loader.testNamePatterns = [
