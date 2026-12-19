@@ -34,7 +34,7 @@ Status: `TODO` · `IN PROGRESS` · `IN REVIEW` · `BLOCKED` · `DONE`
 | PR | Title | Status | Phases done | Owner | Link | Updated |
 |---|---|---|---|---|---|---|
 | [1](pr01/) | Build skeleton: CUTLASS, C++17, test harness, B1 profile | DONE | 3 / 3 | | | 2026-12-13 |
-| [2](pr02/) | MomentGemm: CPU, CUDA CuTe, Tuner | IN PROGRESS | 1 / 3 | | | 2026-12-19 |
+| [2](pr02/) | MomentGemm: CPU, CUDA CuTe, Tuner | IN PROGRESS | 2 / 3 | | | 2026-12-19 |
 | [3](pr03/) | Layer, Linear, Net, Update | TODO | 0 / 3 | | | 2026-12-13 |
 | [4](pr04/) | Activations | TODO | 0 / 3 | | | 2026-12-13 |
 | [5](pr05/) | ObservationModel | TODO | 0 / 3 | | | 2026-12-13 |

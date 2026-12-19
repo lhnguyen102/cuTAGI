@@ -1,6 +1,8 @@
 import unittest
+from test.stealth.devices import requires_cuda
 from test.stealth.ref64 import moment_gemm as ref64
 from test.stealth.tolerance import (
+    assert_bit_equal,
     assert_mu_close,
     assert_var_close,
     largest_product_per_row,
@@ -15,6 +17,9 @@ SHAPES_MNK = [
     (127, 33, 65),
     (256, 512, 768),
     (1, 10, 784),
+    # At and one above the CUDA tile of fwd in every dimension.
+    (128, 64, 8),
+    (129, 65, 9),
 ]
 
 
@@ -36,57 +41,86 @@ class Operands:
         self.dmu_z, self.dvar_z = normal(M, N), -variance(M, N)
 
 
-class TestMomentGemm(unittest.TestCase):
+def assert_fwd_close(x, z, ref_z):
+    K = x.mu_a.shape[1]
+    assert_mu_close(
+        z[0], ref_z[0], K, largest_product_per_row(x.mu_a, x.mu_b.T)
+    )
+    assert_var_close(z[1], ref_z[1])
+
+
+def assert_bwd_in_close(x, da, ref_da):
+    N = x.dmu_z.shape[1]
+    assert_mu_close(
+        da[0], ref_da[0], N, largest_product_per_row(x.dmu_z, x.mu_b)
+    )
+    assert_var_close(da[1], ref_da[1])
+
+
+def assert_bwd_par_close(x, db, ref_db):
+    """Compares as (K, N): the tolerance is per row of mu_a^T dmu_z."""
+    M = x.dmu_z.shape[0]
+    abs_a_abs_dz_row = largest_product_per_row(x.mu_a.T, x.dmu_z)
+    assert_mu_close(db[0].T, ref_db[0].T, M, x.var_b.T * abs_a_abs_dz_row)
+    assert_var_close(db[1].T, ref_db[1].T)
+
+
+class MomentGemmTests:
+    device: str
+
+    def fwd(self, x, bias=(), device=None):
+        return _kern.moment_gemm_fwd(
+            x.mu_a,
+            x.var_a,
+            x.mu_b,
+            x.var_b,
+            *bias,
+            device=device or self.device,
+        )
+
+    def bwd_in(self, x, device=None):
+        return _kern.moment_gemm_bwd_in(
+            x.dmu_z, x.dvar_z, x.mu_b, device=device or self.device
+        )
+
+    def bwd_par(self, x, device=None):
+        return _kern.moment_gemm_bwd_par(
+            x.mu_a, x.dmu_z, x.dvar_z, x.var_b, device=device or self.device
+        )
+
     def test_fwd_matches_ref64(self):
         for M, N, K in SHAPES_MNK:
             x = Operands(M, N, K)
             for bias in [(), (x.bias_mu, x.bias_var)]:
                 with self.subTest(M=M, N=N, K=K, has_bias=bool(bias)):
-                    mu_z, var_z = _kern.moment_gemm_fwd(
-                        x.mu_a, x.var_a, x.mu_b, x.var_b, *bias
-                    )
-                    ref_mu, ref_var = ref64.moment_gemm_fwd(
+                    ref_z = ref64.moment_gemm_fwd(
                         x.mu_a, x.var_a, x.mu_b.T, x.var_b.T, *bias
                     )
-                    abs_a_abs_b_row = largest_product_per_row(x.mu_a, x.mu_b.T)
-                    assert_mu_close(mu_z, ref_mu, K, abs_a_abs_b_row)
-                    assert_var_close(var_z, ref_var)
+                    assert_fwd_close(x, self.fwd(x, bias), ref_z)
 
     def test_bwd_in_matches_ref64(self):
         for M, N, K in SHAPES_MNK:
             with self.subTest(M=M, N=N, K=K):
                 x = Operands(M, N, K)
-                dmu_a, dvar_a = _kern.moment_gemm_bwd_in(
-                    x.dmu_z, x.dvar_z, x.mu_b
-                )
-                ref_dmu, ref_dvar = ref64.moment_gemm_bwd_in(
-                    x.dmu_z, x.dvar_z, x.mu_b.T
-                )
-                abs_a_abs_b_row = largest_product_per_row(x.dmu_z, x.mu_b)
-                assert_mu_close(dmu_a, ref_dmu, N, abs_a_abs_b_row)
-                assert_var_close(dvar_a, ref_dvar)
+                ref_da = ref64.moment_gemm_bwd_in(x.dmu_z, x.dvar_z, x.mu_b.T)
+                assert_bwd_in_close(x, self.bwd_in(x), ref_da)
 
     def test_bwd_par_matches_ref64(self):
         for M, N, K in SHAPES_MNK:
             with self.subTest(M=M, N=N, K=K):
                 x = Operands(M, N, K)
-                dmu_b, dvar_b = _kern.moment_gemm_bwd_par(
-                    x.mu_a, x.dmu_z, x.dvar_z, x.var_b
-                )
                 ref_dmu, ref_dvar = ref64.moment_gemm_bwd_par(
                     x.mu_a, x.dmu_z, x.dvar_z, x.var_b.T
                 )
-                abs_a_abs_b_row = largest_product_per_row(x.mu_a.T, x.dmu_z)
-                assert_mu_close(
-                    dmu_b.T, ref_dmu, M, x.var_b.T * abs_a_abs_b_row
+                assert_bwd_par_close(
+                    x, self.bwd_par(x), (ref_dmu.T, ref_dvar.T)
                 )
-                assert_var_close(dvar_b.T, ref_dvar)
 
     def test_fwd_matches_monte_carlo(self):
         M, N, K = 4, 3, 5
         num_samples = 1_000_000
         x = Operands(M, N, K)
-        mu_z, var_z = _kern.moment_gemm_fwd(x.mu_a, x.var_a, x.mu_b, x.var_b)
+        mu_z, var_z = self.fwd(x)
 
         rng = np.random.default_rng(1)
         a = rng.normal(x.mu_a, np.sqrt(x.var_a), size=(num_samples, M, K))
@@ -105,21 +139,46 @@ class TestMomentGemm(unittest.TestCase):
 
     def test_variance_signs(self):
         x = Operands(127, 33, 65)
-        _, var_z = _kern.moment_gemm_fwd(x.mu_a, x.var_a, x.mu_b, x.var_b)
-        _, dvar_a = _kern.moment_gemm_bwd_in(x.dmu_z, x.dvar_z, x.mu_b)
-        _, dvar_b = _kern.moment_gemm_bwd_par(
-            x.mu_a, x.dmu_z, x.dvar_z, x.var_b
-        )
+        _, var_z = self.fwd(x)
+        _, dvar_a = self.bwd_in(x)
+        _, dvar_b = self.bwd_par(x)
         self.assertTrue((var_z >= 0).all())
         self.assertTrue((dvar_a <= 0).all())
         self.assertTrue((dvar_b <= 0).all())
 
     def test_zero_delta_gives_zero_delta(self):
         x = Operands(3, 5, 7)
-        zero = np.zeros_like(x.dmu_z)
-        deltas = [
-            *_kern.moment_gemm_bwd_in(zero, zero, x.mu_b),
-            *_kern.moment_gemm_bwd_par(x.mu_a, zero, zero, x.var_b),
-        ]
-        for delta in deltas:
+        x.dmu_z = x.dvar_z = np.zeros_like(x.dmu_z)
+        for delta in [*self.bwd_in(x), *self.bwd_par(x)]:
             np.testing.assert_array_equal(delta, 0.0)
+
+
+class TestMomentGemmCpu(MomentGemmTests, unittest.TestCase):
+    device = "cpu"
+
+
+@requires_cuda
+class TestMomentGemmCuda(MomentGemmTests, unittest.TestCase):
+    device = "cuda"
+
+    def test_matches_cpu(self):
+        for M, N, K in SHAPES_MNK:
+            with self.subTest(M=M, N=N, K=K):
+                x = Operands(M, N, K)
+                bias = (x.bias_mu, x.bias_var)
+                assert_fwd_close(
+                    x, self.fwd(x, bias), self.fwd(x, bias, device="cpu")
+                )
+                assert_bwd_in_close(
+                    x, self.bwd_in(x), self.bwd_in(x, device="cpu")
+                )
+                assert_bwd_par_close(
+                    x, self.bwd_par(x), self.bwd_par(x, device="cpu")
+                )
+
+    def test_two_runs_are_bit_equal(self):
+        x = Operands(256, 512, 768)
+        for op in [self.fwd, self.bwd_in, self.bwd_par]:
+            with self.subTest(op=op.__name__):
+                for first, second in zip(op(x), op(x)):
+                    assert_bit_equal(first, second)

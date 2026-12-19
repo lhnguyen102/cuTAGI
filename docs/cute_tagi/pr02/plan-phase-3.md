@@ -23,6 +23,7 @@ out: TF32 candidates, implicit-GEMM conv candidates (pr12.2)
 ## Files
 ```
 stealth/
+├── include/stealth/kern/{moment_gemm,provider}.h  + Cfg argument
 ├── include/stealth/tune/
 │   ├── registry.h                   NEW  Cfg list per op
 │   └── tuner.h                      NEW  OpKey, pick, cache

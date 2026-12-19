@@ -24,6 +24,12 @@ edited: files changed (design sections, phase files)
 
 ## Entries
 
+### C6  2026-12-19  found in pr02.2  ->  affects pr03 (phase 1)
+what:   kern:: functions take Provider (kern/provider.h) but no Stream: kern::cuda runs on the
+        default stream. pr03.1 adds the Stream argument together with Ctx
+why:    nothing before Ctx (pr03.1) owns a stream, so the argument would have no caller
+edited: 2026-12-13_design.md sec 5.2; pr03/plan-phase-1.md
+
 ### C5  2026-12-19  found in pr02.1  ->  affects pr02 (phase 2), pr12 (phase 2)
 what:   MomentsView / MomentsDeltaView = plain struct: two pointers + MatrixLayout {rows, cols,
         row_stride, col_stride}. not a CuTe tensor pair. the CUDA kernels build cute::Tensor

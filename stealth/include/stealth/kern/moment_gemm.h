@@ -25,4 +25,18 @@ void moment_gemm_bwd_par(MomentsView a, MomentsDeltaView dz, MomentsView b,
                          MomentsDeltaView db);
 
 }  // namespace cpu
+
+// Same contracts as cpu::, on device pointers and the default stream. The call
+// returns before the kernel finishes.
+namespace cuda {
+
+void moment_gemm_fwd(MomentsView a, MomentsView b, MomentsView z, GemmEpi epi);
+
+void moment_gemm_bwd_in(MomentsDeltaView dz, MomentsView b,
+                        MomentsDeltaView da);
+
+void moment_gemm_bwd_par(MomentsView a, MomentsDeltaView dz, MomentsView b,
+                         MomentsDeltaView db);
+
+}  // namespace cuda
 }  // namespace stealth::kern
