@@ -1,6 +1,7 @@
 #pragma once
 
 #include "stealth/moments_view.h"
+#include "stealth/workspace.h"
 
 // Z = A B with independent Gaussian A (M, K) and B (K, N).
 namespace stealth::kern {
@@ -10,6 +11,22 @@ struct GemmEpi {
     const float* bias_mu = nullptr;   // (N,)
     const float* bias_var = nullptr;  // (N,)
 };
+
+// How kern::cuda computes a contraction. The formula is the same for all, so
+// results differ by rounding only.
+struct Cfg {
+    // One thread block computes tile_rows x tile_cols outputs and loads the
+    // summed index in steps of tile_depth.
+    int tile_rows = 128;
+    int tile_cols = 64;
+    int tile_depth = 8;
+    // Parts of the sum computed by separate blocks, then added in part order.
+    int split_k = 1;
+    // One cuBLAS call per matrix product instead of the CuTe kernel.
+    bool use_cublas = false;
+};
+
+inline constexpr Cfg kCublasCfg{0, 0, 0, 1, true};
 
 namespace cpu {
 
@@ -27,16 +44,18 @@ void moment_gemm_bwd_par(MomentsView a, MomentsDeltaView dz, MomentsView b,
 }  // namespace cpu
 
 // Same contracts as cpu::, on device pointers and the default stream. The call
-// returns before the kernel finishes.
+// returns before the kernel finishes. cfg is one of tune::kMomentGemmCfgs.
 namespace cuda {
 
-void moment_gemm_fwd(MomentsView a, MomentsView b, MomentsView z, GemmEpi epi);
+void moment_gemm_fwd(MomentsView a, MomentsView b, MomentsView z, GemmEpi epi,
+                     const Cfg& cfg, Workspace& workspace);
 
-void moment_gemm_bwd_in(MomentsDeltaView dz, MomentsView b,
-                        MomentsDeltaView da);
+void moment_gemm_bwd_in(MomentsDeltaView dz, MomentsView b, MomentsDeltaView da,
+                        const Cfg& cfg, Workspace& workspace);
 
 void moment_gemm_bwd_par(MomentsView a, MomentsDeltaView dz, MomentsView b,
-                         MomentsDeltaView db);
+                         MomentsDeltaView db, const Cfg& cfg,
+                         Workspace& workspace);
 
 }  // namespace cuda
 }  // namespace stealth::kern

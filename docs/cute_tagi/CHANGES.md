@@ -24,6 +24,31 @@ edited: files changed (design sections, phase files)
 
 ## Entries
 
+### C9  2026-12-19  found in pr02.3  ->  affects design only
+what:   the tuner times each candidate 10 times, not 3 (1 warmup kept)
+why:    the desktop shares the GPU. with 3 runs a B2 run picked and cached a Cfg 1.6x slower than
+        cuBLAS; under a synthetic load 3 runs gave wrong picks, 10 gave none (pr02/results.md)
+edited: 2026-12-13_design.md sec 5.3
+
+### C8  2026-12-19  found in pr02.3  ->  affects pr08 (phase 3), pr12 (phases 1, 2, 3)
+what:   on large shapes cuBLAS is faster than every fused CuTe Cfg, so the tuner picks it: large
+        GEMMs run at legacy speed, not 1.1-1.3x faster. registry = 10 CuTe Cfg + cuBLAS, all with
+        2 stages and <= 48 KB shared memory, no smem filter. no_split_k excludes cuBLAS, so the
+        dense readout is slower than legacy
+why:    measured, pr02/results.md phase 3: cuBLAS vs best CuTe, 3 stages vs 2, tile depth 16 vs 8,
+        readout
+edited: 2026-12-13_design.md sec 5.2, 5.3, 6; pr08/plan-phase-3.md, pr12/plan-phase-{1,2,3}.md
+
+### C7  2026-12-19  found in pr02.3  ->  affects pr03 (phase 1), pr08 (phase 3)
+what:   kern::cuda::moment_gemm_* take (Cfg, Workspace&); Workspace (stealth/workspace.h) holds the
+        split-K and cuBLAS temporaries and is owned by the caller. Tuner::pick passes
+        run_candidate only the Cfg; tune::pick_moment_gemm_* own the scratch outputs. no kernel
+        has beta=1, so the "beta=1 after tuning" check of pr02.3 has no subject and is not written
+why:    one shared buffer inside kern:: would race once there are several streams. a Tuner without
+        CUDA is testable with a fake kernel. pick_* receive only the layout of the real output,
+        so a timed run cannot write it (D16). nothing in pr03-pr13 asks for an accumulating GEMM
+edited: 2026-12-13_design.md sec 5.2, 5.3; pr03/plan-phase-1.md, pr08/plan-phase-3.md
+
 ### C6  2026-12-19  found in pr02.2  ->  affects pr03 (phase 1)
 what:   kern:: functions take Provider (kern/provider.h) but no Stream: kern::cuda runs on the
         default stream. pr03.1 adds the Stream argument together with Ctx

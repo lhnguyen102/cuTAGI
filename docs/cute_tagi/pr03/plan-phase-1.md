@@ -4,6 +4,9 @@ design: sec 2, 5.5, 5.8, D12, D21 · depends: pr02 · branch: cute/pr03
 
 ## Changes from earlier PRs
 - C6: kern:: has no Stream argument yet. add it to moment_gemm.h and provider.h with Ctx
+- C7: Workspace exists (stealth/workspace.h); Ctx.ws refers to it. Linear gets its Cfg from
+  tune::pick_moment_gemm_* (CUDA only), then passes Cfg + Workspace to kern::. Stream must also
+  reach cublas_ref.cu (cublasSetStream) and tune/moment_gemm.cpp (timed runs)
 
 ## Objective
 a user builds `pytagi.stealth.Sequential(Linear(...))`, runs forward and backward from a given

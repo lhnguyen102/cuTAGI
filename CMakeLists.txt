@@ -246,6 +246,7 @@ if(CMAKE_CUDA_COMPILER)
   )
   target_compile_definitions(cutagi_stealth PRIVATE CUTAGI_VERSION="${CUTAGI_VERSION}")
   target_compile_options(cutagi_stealth PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:${CUDA_NVCC_FLAGS}>)
+  target_link_libraries(cutagi_stealth PRIVATE CUDA::cublas)
 else()
   add_library(cutagi_lib STATIC ${CPU_SOURCES})
   target_link_libraries(cutagi_lib PRIVATE ${CMAKE_DL_LIBS})
@@ -337,4 +338,14 @@ if(BUILD_TESTING)
   # Discover GoogleTest tests
   include(GoogleTest)
   gtest_discover_tests(run_tests)
+
+  if(CMAKE_CUDA_COMPILER)
+    add_executable(stealth_tests
+        test/stealth/cpp/test_tuner.cpp
+        stealth/src/tune/tuner.cpp
+    )
+    target_include_directories(stealth_tests PRIVATE stealth/include)
+    target_link_libraries(stealth_tests PRIVATE gtest gtest_main)
+    gtest_discover_tests(stealth_tests)
+  endif()
 endif()

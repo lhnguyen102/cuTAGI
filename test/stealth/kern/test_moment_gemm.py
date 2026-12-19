@@ -11,6 +11,10 @@ from test.stealth.tolerance import (
 import numpy as np
 from cutagi_stealth import _kern
 
+CFGS = _kern.moment_gemm_cfgs()
+DEFAULT_CFG = CFGS[0]
+UNSPLIT_CFGS = [c for c in CFGS if c != "cublas" and "split" not in c]
+
 SHAPES_MNK = [
     (1, 1, 1),
     (3, 5, 7),
@@ -68,7 +72,7 @@ def assert_bwd_par_close(x, db, ref_db):
 class MomentGemmTests:
     device: str
 
-    def fwd(self, x, bias=(), device=None):
+    def fwd(self, x, bias=(), device=None, cfg=None):
         return _kern.moment_gemm_fwd(
             x.mu_a,
             x.var_a,
@@ -76,16 +80,22 @@ class MomentGemmTests:
             x.var_b,
             *bias,
             device=device or self.device,
+            cfg=cfg,
         )
 
-    def bwd_in(self, x, device=None):
+    def bwd_in(self, x, device=None, cfg=None):
         return _kern.moment_gemm_bwd_in(
-            x.dmu_z, x.dvar_z, x.mu_b, device=device or self.device
+            x.dmu_z, x.dvar_z, x.mu_b, device=device or self.device, cfg=cfg
         )
 
-    def bwd_par(self, x, device=None):
+    def bwd_par(self, x, device=None, cfg=None):
         return _kern.moment_gemm_bwd_par(
-            x.mu_a, x.dmu_z, x.dvar_z, x.var_b, device=device or self.device
+            x.mu_a,
+            x.dmu_z,
+            x.dvar_z,
+            x.var_b,
+            device=device or self.device,
+            cfg=cfg,
         )
 
     def test_fwd_matches_ref64(self):
@@ -176,9 +186,39 @@ class TestMomentGemmCuda(MomentGemmTests, unittest.TestCase):
                     x, self.bwd_par(x), self.bwd_par(x, device="cpu")
                 )
 
+    def test_every_cfg_matches_ref64(self):
+        for M, N, K in SHAPES_MNK:
+            x = Operands(M, N, K)
+            bias = (x.bias_mu, x.bias_var)
+            b_mu, b_var = x.mu_b.T, x.var_b.T
+            ref_z = ref64.moment_gemm_fwd(x.mu_a, x.var_a, b_mu, b_var, *bias)
+            ref_da = ref64.moment_gemm_bwd_in(x.dmu_z, x.dvar_z, b_mu)
+            ref_dmu, ref_dvar = ref64.moment_gemm_bwd_par(
+                x.mu_a, x.dmu_z, x.dvar_z, b_var
+            )
+            for cfg in CFGS:
+                with self.subTest(M=M, N=N, K=K, cfg=cfg):
+                    assert_fwd_close(x, self.fwd(x, bias, cfg=cfg), ref_z)
+                    assert_bwd_in_close(x, self.bwd_in(x, cfg=cfg), ref_da)
+                    assert_bwd_par_close(
+                        x, self.bwd_par(x, cfg=cfg), (ref_dmu.T, ref_dvar.T)
+                    )
+
     def test_two_runs_are_bit_equal(self):
         x = Operands(256, 512, 768)
-        for op in [self.fwd, self.bwd_in, self.bwd_par]:
-            with self.subTest(op=op.__name__):
-                for first, second in zip(op(x), op(x)):
-                    assert_bit_equal(first, second)
+        for cfg in CFGS:
+            for op in [self.fwd, self.bwd_in, self.bwd_par]:
+                with self.subTest(op=op.__name__, cfg=cfg):
+                    for first, second in zip(op(x, cfg=cfg), op(x, cfg=cfg)):
+                        assert_bit_equal(first, second)
+
+    def test_unsplit_cfgs_are_bit_equal_to_the_default(self):
+        """The tile decides who computes a sum, not the order of its terms."""
+        x = Operands(129, 65, 100)
+        for cfg in UNSPLIT_CFGS:
+            for op in [self.fwd, self.bwd_in, self.bwd_par]:
+                with self.subTest(op=op.__name__, cfg=cfg):
+                    for out, default_out in zip(
+                        op(x, cfg=cfg), op(x, cfg=DEFAULT_CFG)
+                    ):
+                        assert_bit_equal(out, default_out)

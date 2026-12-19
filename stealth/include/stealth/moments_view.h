@@ -14,10 +14,24 @@ struct MatrixLayout {
     size_t row_stride;
     size_t col_stride;
 
-    size_t operator()(int row, int col) const {
+    constexpr size_t size() const { return static_cast<size_t>(rows) * cols; }
+
+    constexpr size_t operator()(int row, int col) const {
         return row * row_stride + col * col_stride;
     }
 };
+
+inline MatrixLayout transposed(const MatrixLayout& x) {
+    return {x.cols, x.rows, x.col_stride, x.row_stride};
+}
+
+// The same matrix without gaps, its elements in the same memory order.
+inline MatrixLayout dense_like(const MatrixLayout& x) {
+    const size_t rows = x.rows;
+    const size_t cols = x.cols;
+    return x.col_stride == 1 ? MatrixLayout{x.rows, x.cols, cols, 1}
+                             : MatrixLayout{x.rows, x.cols, 1, rows};
+}
 
 struct MomentsView {
     float* mu;

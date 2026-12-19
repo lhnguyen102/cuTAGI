@@ -1,7 +1,14 @@
 #include <cute/tensor.hpp>
+#include <iterator>
+#include <stdexcept>
+#include <string>
+#include <utility>
 
+#include "cublas_ref.h"
+#include "elementwise.cuh"
 #include "stealth/cuda_check.h"
 #include "stealth/kern/moment_gemm.h"
+#include "stealth/tune/registry.h"
 
 // All three ops are one contraction over `depth` with independent factors:
 //   out.mu  = left.mu right.mu
@@ -11,9 +18,6 @@
 namespace stealth::kern::cuda {
 namespace {
 
-using TileRows = cute::Int<128>;
-using TileCols = cute::Int<64>;
-using TileDepth = cute::Int<8>;
 constexpr int kStages = 2;
 
 using Mma = decltype(cute::make_tiled_mma(
@@ -34,16 +38,17 @@ using TileLoad = decltype(cute::make_tiled_copy(
 
 // (free, depth, stage) -> shared memory index. Padding the free dimension by 4
 // puts the 4 x 8 elements a depth-contiguous warp writes in 32 distinct banks.
-template <class TileFree>
+template <class TileFree, class TileDepth>
 using TileLayout = decltype(cute::make_layout(
     cute::make_shape(TileFree{}, TileDepth{}, cute::Int<kStages>{}),
     cute::make_stride(cute::_1{}, TileFree{} + cute::_4{},
                       (TileFree{} + cute::_4{}) * TileDepth{})));
 
-template <class TileFree>
+template <class TileFree, class TileDepth>
 struct MomentsTile {
-    float mu[cute::cosize_v<TileLayout<TileFree>>];
-    float var[cute::cosize_v<TileLayout<TileFree>>];
+    using Layout = TileLayout<TileFree, TileDepth>;
+    float mu[cute::cosize_v<Layout>];
+    float var[cute::cosize_v<Layout>];
 };
 
 template <class T>
@@ -54,10 +59,10 @@ __device__ auto matrix_tensor(T* data, const MatrixLayout& layout) {
 }
 
 // One thread's share of loading one factor (free, depth) into shared memory.
-template <class TileFree, class WarpLayout, bool kHasVar>
+template <class TileFree, class TileDepth, class WarpLayout, bool kHasVar>
 struct FactorLoader {
     MomentsView factor;
-    MomentsTile<TileFree>& tile;
+    MomentsTile<TileFree, TileDepth>& tile;
     int free_index;
 
     __device__ void load(int depth_index, int stage) const {
@@ -82,7 +87,7 @@ struct FactorLoader {
         Tensor coord = thread_load.partition_S(
             local_tile(make_identity_tensor(shape), tiler, tile_coord));
         Tensor smem_tiles =
-            make_tensor(make_smem_ptr(smem), TileLayout<TileFree>{});
+            make_tensor(make_smem_ptr(smem), TileLayout<TileFree, TileDepth>{});
         Tensor dst = thread_load.partition_D(smem_tiles(_, _, stage));
 
         // Elements past the matrix edge are zero, so they add nothing.
@@ -92,29 +97,33 @@ struct FactorLoader {
     }
 };
 
-template <class Op>
+// Block z computes part z of gridDim.z of the sum over depth. With one part it
+// writes the finished output, else its raw sums to the z-th matrix of `out`.
+template <class TileRows, class TileCols, class TileDepth, class Op>
 __global__ __launch_bounds__(kNumThreads) void moment_gemm_kernel(
     MomentsView left, MomentsView right, MomentsView out, Op op) {
     using namespace cute;
 
-    __shared__ MomentsTile<TileRows> left_tile;
-    __shared__ MomentsTile<TileCols> right_tile;
+    __shared__ MomentsTile<TileRows, TileDepth> left_tile;
+    __shared__ MomentsTile<TileCols, TileDepth> right_tile;
     const int row_tile = blockIdx.x;
     const int col_tile = blockIdx.y;
-    const FactorLoader<TileRows, typename Op::LeftWarpLayout, Op::kLeftHasVar>
+    const FactorLoader<TileRows, TileDepth, typename Op::LeftWarpLayout,
+                       Op::kLeftHasVar>
         left_loader{left, left_tile, row_tile};
-    const FactorLoader<TileCols, typename Op::RightWarpLayout, Op::kRightHasVar>
+    const FactorLoader<TileCols, TileDepth, typename Op::RightWarpLayout,
+                       Op::kRightHasVar>
         right_loader{right, right_tile, col_tile};
 
     const Mma mma;
     const auto thread_mma = mma.get_slice(threadIdx.x);
     const auto left_fragment = [&](float* smem) {
-        return thread_mma.partition_A(
-            make_tensor(make_smem_ptr(smem), TileLayout<TileRows>{}));
+        return thread_mma.partition_A(make_tensor(
+            make_smem_ptr(smem), TileLayout<TileRows, TileDepth>{}));
     };
     const auto right_fragment = [&](float* smem) {
-        return thread_mma.partition_B(
-            make_tensor(make_smem_ptr(smem), TileLayout<TileCols>{}));
+        return thread_mma.partition_B(make_tensor(
+            make_smem_ptr(smem), TileLayout<TileCols, TileDepth>{}));
     };
     Tensor smem_left_mu = left_fragment(left_tile.mu);
     Tensor smem_left_var = left_fragment(left_tile.var);
@@ -126,9 +135,14 @@ __global__ __launch_bounds__(kNumThreads) void moment_gemm_kernel(
             local_tile(matrix, make_shape(TileRows{}, TileCols{}),
                        make_coord(row_tile, col_tile)));
     };
+    const int part = blockIdx.z;
+    const int num_parts = gridDim.z;
+    const size_t part_offset = part * out.layout.size();
     const auto out_shape = make_shape(out.layout.rows, out.layout.cols);
-    Tensor gmem_mu = out_fragment(matrix_tensor(out.mu, out.layout));
-    Tensor gmem_var = out_fragment(matrix_tensor(out.var, out.layout));
+    Tensor gmem_mu =
+        out_fragment(matrix_tensor(out.mu + part_offset, out.layout));
+    Tensor gmem_var =
+        out_fragment(matrix_tensor(out.var + part_offset, out.layout));
     Tensor out_coord = out_fragment(make_identity_tensor(out_shape));
 
     Tensor sum_mu = mma.make_fragment_C(gmem_mu);
@@ -137,8 +151,10 @@ __global__ __launch_bounds__(kNumThreads) void moment_gemm_kernel(
     clear(sum_var);
 
     const int num_depth_tiles = ceil_div(left.layout.cols, TileDepth{});
+    const int first_tile = num_depth_tiles * part / num_parts;
+    const int end_tile = num_depth_tiles * (part + 1) / num_parts;
     const auto load_tile = [&](int depth_index) {
-        if (depth_index < num_depth_tiles) {
+        if (depth_index < end_tile) {
             left_loader.load(depth_index, depth_index % kStages);
             right_loader.load(depth_index, depth_index % kStages);
         }
@@ -147,9 +163,9 @@ __global__ __launch_bounds__(kNumThreads) void moment_gemm_kernel(
     const auto square = [](float x) { return x * x; };
 
     for (int i = 0; i < kStages - 1; i++) {
-        load_tile(i);
+        load_tile(first_tile + i);
     }
-    for (int i = 0; i < num_depth_tiles; i++) {
+    for (int i = first_tile; i < end_tile; i++) {
         // Tile i has landed, and every thread is done with tile i - 1, whose
         // stage the next load overwrites.
         cp_async_wait<kStages - 2>();
@@ -188,11 +204,34 @@ __global__ __launch_bounds__(kNumThreads) void moment_gemm_kernel(
     for (int i = 0; i < size(sum_mu); i++) {
         const auto coord = out_coord(i);
         if (elem_less(coord, out_shape)) {
-            op.finish(get<0>(coord), get<1>(coord), sum_mu(i), sum_var(i));
+            if (num_parts == 1) {
+                op.finish(get<0>(coord), get<1>(coord), sum_mu(i), sum_var(i));
+            }
             gmem_mu(i) = sum_mu(i);
             gmem_var(i) = sum_var(i);
         }
     }
+}
+
+// Adds num_parts dense matrices of raw sums in part order and finishes the
+// result. `parts` may be `out` itself when there is one part.
+template <class Op>
+__global__ void finish_parts_kernel(MomentsView parts, int num_parts,
+                                    MomentsView out, Op op) {
+    const size_t part_size = out.layout.size();
+    for_each_element(out.layout, [&](int row, int col) {
+        const size_t in_part = parts.layout(row, col);
+        float mu = parts.mu[in_part];
+        float var = parts.var[in_part];
+        for (int part = 1; part < num_parts; part++) {
+            mu += parts.mu[in_part + part * part_size];
+            var += parts.var[in_part + part * part_size];
+        }
+        op.finish(row, col, mu, var);
+        const size_t i = out.layout(row, col);
+        out.mu[i] = mu;
+        out.var[i] = var;
+    });
 }
 
 struct Forward {
@@ -208,6 +247,7 @@ struct Forward {
             var += epi.bias_var[n];
         }
     }
+    bool changes_sum() const { return epi.bias_mu != nullptr; }
 };
 
 struct BackwardInput {
@@ -217,6 +257,7 @@ struct BackwardInput {
     using RightWarpLayout = FreeContiguous;
 
     __device__ void finish(int, int, float&, float&) const {}
+    bool changes_sum() const { return false; }
 };
 
 struct BackwardParam {
@@ -232,23 +273,83 @@ struct BackwardParam {
         dmu *= var;
         dvar *= var * var;
     }
+    bool changes_sum() const { return true; }
 };
+
+template <class Op>
+void finish_parts(MomentsView parts, int num_parts, MomentsView out, Op op,
+                  const char* caller) {
+    finish_parts_kernel<<<elementwise_blocks(out.layout),
+                          kElementwiseThreads>>>(parts, num_parts, out, op);
+    check_cuda(cudaGetLastError(), caller);
+}
+
+template <int kTileRows, int kTileCols, int kTileDepth, class Op>
+void launch_tile(MomentsView left, MomentsView right, MomentsView out,
+                 int num_parts, Op op, const char* caller) {
+    const dim3 grid(cute::ceil_div(out.layout.rows, kTileRows),
+                    cute::ceil_div(out.layout.cols, kTileCols), num_parts);
+    moment_gemm_kernel<cute::Int<kTileRows>, cute::Int<kTileCols>,
+                       cute::Int<kTileDepth>>
+        <<<grid, kNumThreads>>>(left, right, out, op);
+    check_cuda(cudaGetLastError(), caller);
+}
+
+// Launches the kernel compiled for cfg's tile, one per tile in the registry.
+template <class Op, size_t... kIndex>
+void launch_cute(const Cfg& cfg, MomentsView left, MomentsView right,
+                 MomentsView out, Op op, const char* caller,
+                 std::index_sequence<kIndex...>) {
+    const auto try_launch = [&](auto index) {
+        constexpr Cfg kCfg = tune::kMomentGemmCfgs[decltype(index)::value];
+        if constexpr (kCfg.use_cublas) {
+            return false;
+        } else {
+            const bool matches = cfg.tile_rows == kCfg.tile_rows &&
+                                 cfg.tile_cols == kCfg.tile_cols &&
+                                 cfg.tile_depth == kCfg.tile_depth;
+            if (matches) {
+                launch_tile<kCfg.tile_rows, kCfg.tile_cols, kCfg.tile_depth>(
+                    left, right, out, cfg.split_k, op, caller);
+            }
+            return matches;
+        }
+    };
+    if (!(try_launch(std::integral_constant<size_t, kIndex>{}) || ...)) {
+        throw std::invalid_argument(std::string(caller) +
+                                    ": no kernel for tile " +
+                                    tune::cfg_name(cfg));
+    }
+}
 
 // left: (rows, depth), right: (cols, depth), out: (rows, cols).
 template <class Op>
 void launch(MomentsView left, MomentsView right, MomentsView out, Op op,
-            const char* caller) {
-    const dim3 grid(cute::ceil_div(out.layout.rows, TileRows{}),
-                    cute::ceil_div(out.layout.cols, TileCols{}));
-    moment_gemm_kernel<<<grid, kNumThreads>>>(left, right, out, op);
-    check_cuda(cudaGetLastError(), caller);
+            const Cfg& cfg, Workspace& workspace, const char* caller) {
+    if (cfg.use_cublas) {
+        left.var = Op::kLeftHasVar ? left.var : nullptr;
+        right.var = Op::kRightHasVar ? right.var : nullptr;
+        contract_cublas(left, right, out, workspace);
+        if (op.changes_sum()) {
+            finish_parts(out, 1, out, op, caller);
+        }
+        return;
+    }
+    const std::make_index_sequence<std::size(tune::kMomentGemmCfgs)> indices;
+    if (cfg.split_k == 1) {
+        launch_cute(cfg, left, right, out, op, caller, indices);
+        return;
+    }
+    const size_t parts_size = out.layout.size() * cfg.split_k;
+    float* parts_mu = workspace.reserve(2 * parts_size);
+    const MomentsView parts{parts_mu, parts_mu + parts_size,
+                            dense_like(out.layout)};
+    launch_cute(cfg, left, right, parts, op, caller, indices);
+    finish_parts(parts, cfg.split_k, out, op, caller);
 }
 
 MomentsView transposed(const MomentsView& x) {
-    const MatrixLayout& layout = x.layout;
-    return {x.mu,
-            x.var,
-            {layout.cols, layout.rows, layout.col_stride, layout.row_stride}};
+    return {x.mu, x.var, stealth::transposed(x.layout)};
 }
 
 MomentsView as_moments(const MomentsDeltaView& x) {
@@ -257,20 +358,24 @@ MomentsView as_moments(const MomentsDeltaView& x) {
 
 }  // namespace
 
-void moment_gemm_fwd(MomentsView a, MomentsView b, MomentsView z, GemmEpi epi) {
-    launch(a, transposed(b), z, Forward{epi}, "moment_gemm_fwd");
+void moment_gemm_fwd(MomentsView a, MomentsView b, MomentsView z, GemmEpi epi,
+                     const Cfg& cfg, Workspace& workspace) {
+    launch(a, transposed(b), z, Forward{epi}, cfg, workspace,
+           "moment_gemm_fwd");
 }
 
-void moment_gemm_bwd_in(MomentsDeltaView dz, MomentsView b,
-                        MomentsDeltaView da) {
-    launch(as_moments(dz), b, as_moments(da), BackwardInput{},
+void moment_gemm_bwd_in(MomentsDeltaView dz, MomentsView b, MomentsDeltaView da,
+                        const Cfg& cfg, Workspace& workspace) {
+    launch(as_moments(dz), b, as_moments(da), BackwardInput{}, cfg, workspace,
            "moment_gemm_bwd_in");
 }
 
 void moment_gemm_bwd_par(MomentsView a, MomentsDeltaView dz, MomentsView b,
-                         MomentsDeltaView db) {
+                         MomentsDeltaView db, const Cfg& cfg,
+                         Workspace& workspace) {
     launch(transposed(a), transposed(as_moments(dz)), as_moments(db),
-           BackwardParam{b.var, b.layout}, "moment_gemm_bwd_par");
+           BackwardParam{b.var, b.layout}, cfg, workspace,
+           "moment_gemm_bwd_par");
 }
 
 }  // namespace stealth::kern::cuda

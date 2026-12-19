@@ -5,6 +5,7 @@ design: sec 6, 9 (V5) · depends: pr12.2 · branch: cute/pr12
 ## Changes from earlier PRs
 - C4: legacy baselines MNIST MLP 3.49 ms, ResNet-18 223.9 ms (pr01/b1_results.md) come from
   benchmarks/stealth/b1_legacy_step.py; v5_speed.py runs stealth on the same step and inputs
+- C8: large GEMMs run on cuBLAS, at legacy speed. graph capture must include the cuBLAS calls
 
 ## Objective
 a cached Plan replays as one CUDA graph, and stealth is at least as fast as legacy on every V5

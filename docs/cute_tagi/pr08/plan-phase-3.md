@@ -3,7 +3,10 @@
 design: sec 3, 5.3, D20, ADR 0001 · depends: pr08.2 · branch: cute/pr08
 
 ## Changes from earlier PRs
-none
+- C7: no_split_k is a field of OpKey; tune::pick_moment_gemm_* do not set it yet. add the argument
+- C8: no_split_k also excludes cuBLAS. dense readout (1024, 50267, 768), fwd + bwd_in + bwd_par:
+  35.4 ms vs 21.4 ms cuBLAS (pr02/results.md). record dense ms vs legacy; a net
+  that never sets output indices does not need the fixed order
 
 ## Objective
 the readout computes, ships and updates only the path units, giving the same posterior as the
