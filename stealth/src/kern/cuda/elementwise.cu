@@ -6,12 +6,13 @@
 namespace stealth::kern::cuda {
 namespace {
 
+// layout is one row, so i is the row-major index that EvenExp reads.
 __global__ void act_fwd_kernel(Act act, Moments in, Moments out, float* jcb,
                                MatrixLayout layout) {
     for_each_element(layout, [&](int, int i) {
-        const ActAt at = act_at(act, in.mu[i]);
+        const ActAt at = act_at(act, in.mu[i], in.var[i], i);
         out.mu[i] = at.mu;
-        out.var[i] = at.jcb * in.var[i] * at.jcb;
+        out.var[i] = at.var;
         jcb[i] = at.jcb;
     });
 }

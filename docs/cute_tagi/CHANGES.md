@@ -24,6 +24,24 @@ edited: files changed (design sections, phase files)
 
 ## Entries
 
+### C19  2026-12-20  found in pr04.2  ->  affects pr04 (phases 2, 3), pr12 (phase 1)
+what:   act_at(act, mu, var, index) returns (mu, var, jcb); EvenExp reads the parity of the
+        row-major index. the mixture acts are moments of a clamped normal (clamped_normal in
+        act_math.h), taken about the clamp point, standardized bounds capped at +-20 so var_in
+        0 gives the point-mass limit (legacy: finite too); the 1e-6 floors of legacy CPU kept.
+        gate assert_act_close(new, ref, var_atol, mu_atol): vs ref64 mu, jcb rtol 1e-5 + atol
+        1e-6, var rtol 1e-5 + atol 1e-6 var_in. vs legacy var atol 1e-6 ((|mu_in| + 1)^2 +
+        var_in), 2.9e-5 at mu 4, var 4, so it checks little where the output is floored;
+        EvenExp 1e-6 mu_out^2; legacy CUDA MixtureSigmoid, MixtureTanh var not compared.
+        monte carlo gate: 3 standard errors + 1e-6 floor + 1e-6 rounding (the standard error
+        is 0 where every sample is the same)
+why:    legacy var = E[a^2] - E[a]^2 in float32: rel error 1.7e-3 (MixtureReLU, mu 3, var 2.4e-4),
+        0.21 (MixtureSigmoid), 0.61 (MixtureTanh near the floor); EvenExp expf(var) - 1: 1.2e-4
+        at var 1e-4. legacy CUDA MixtureSigmoid, MixtureTanh var are wrong (LEGACY_DIFFS.md).
+        "3-way within D2" holds for mu, jcb and the input delta, not for the legacy var.
+        legacy Remax calls mixture_relu_mean_var, so pr04.3 meets the same legacy var precision
+edited: 2026-12-13_design.md sec 5.2, 9; pr04/plan-phase-{2,3}.md, pr12/plan-phase-1.md
+
 ### C18  2026-12-20  found in pr04.1  ->  affects pr04 (phase 2)
 what:   one C++ layer ElementwiseAct(kern::Act) for the 5 acts; Python keeps a class each.
         kern::act_fwd(Act, in, out, jcb) / act_bwd(dout, jcb, din); the formulas sit once in

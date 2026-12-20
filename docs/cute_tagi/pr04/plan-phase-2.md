@@ -8,6 +8,11 @@ design: sec 1 (scope), 9 (monte carlo) · depends: pr04.1 · branch: cute/pr04
   src/kern/act_math.h gives (mu, jcb) and the kernels set var = jcb^2 var: the mixture acts
   need act_at to take var and return it
 
+## Changes found here
+- C19: act_at(act, mu, var, index); mixture acts = clamped normal about the clamp point;
+  gate assert_act_close(new, ref, var_atol, mu_atol); legacy var compared at legacy
+  precision, not on CUDA for MixtureSigmoid, MixtureTanh
+
 ## Objective
 the closed-form (mixture) activations match legacy and their moments match sampling.
 
@@ -22,11 +27,14 @@ out: anything not on main
 ```
 stealth/
 ├── include/stealth/kern/elementwise.h   + 4 kern::Act values
-├── src/kern/act_math.h                  + mixture acts, EvenExp; act_at takes var
+├── src/kern/act_math.h                  + mixture acts, EvenExp; act_at takes var, index (C19)
 └── bindings/act.cpp                     + 4 Act values
 pytagi/stealth/activation.py         + 4 classes
 test/stealth/
 ├── ref64/act.py                     + 4 acts
+├── tolerance.py                     assert_act_close takes var_atol, mu_atol (C19)
+├── LEGACY_DIFFS.md                  + mixture var precision, CUDA mixture var, EvenExp expm1
+├── layers/act_cases.py              NEW  act runs shared with test_act_elementwise.py
 └── layers/test_act_mixture.py       NEW
 ```
 
@@ -34,7 +42,8 @@ test/stealth/
 - Layer interface, Linear -> Act -> Linear pair vs legacy (as phase 1)
 
 ## Expected results
-- 3-way within D2 for fwd mu, var, jcb and input delta
+- 3-way within D2 for fwd mu, var, jcb and input delta; legacy var within legacy float32
+  precision (C19)
 - monte carlo: 1e6 samples of z ~ N(mu, var) over a grid mu in [-4, 4], var in [1e-4, 4]:
   output mean and var inside 3 sigma of the sample stats
 - invariant: var >= 0 on the grid

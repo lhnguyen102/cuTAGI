@@ -6,9 +6,10 @@ RTOL = 1e-5
 MU_ATOL_PER_SQRT_K = 1e-6
 # Design sec 9: params of a full net after one train step vs legacy.
 V3_RTOL = 1e-4
-# The jcb of tanh (1 - t^2) and sigmoid (s (1 - s)) subtracts from 1, so its
-# float32 error is absolute: the D2 mu atol for terms of size 1.
-ACT_JCB_ATOL = MU_ATOL_PER_SQRT_K
+# The jcb of tanh (1 - t^2) and sigmoid (s (1 - s)) subtracts from 1, and the
+# mixture acts and EvenExp sum terms of size 1, so their float32 error is
+# absolute: the D2 mu atol for terms of size 1.
+ACT_ATOL = MU_ATOL_PER_SQRT_K
 
 
 def _assert_within(new, ref, tol, name):
@@ -101,14 +102,25 @@ def assert_bit_equal(a, b):
         )
 
 
-def assert_act_close(new, ref, var_in):
-    """new, ref: (mu, var, jcb) of an elementwise act; var_in: its input var.
+def assert_act_close(new, ref, var_atol, mu_atol=0.0):
+    """new, ref: (mu, var, jcb) of an elementwise act.
 
-    var = jcb^2 var_in carries the jcb error: atol 2 |jcb| ACT_JCB_ATOL var_in.
+    jcb: atol ACT_ATOL. var_atol: linearized_var_atol or closed_form_var_atol
+    of each element. mu_atol: ACT_ATOL for the mixture acts and EvenExp.
     """
     mu, var, jcb = (np.asarray(r, dtype=np.float64) for r in ref)
-    var_in = np.asarray(var_in, dtype=np.float64)
-    _assert_within(new[0], mu, RTOL * np.abs(mu), "mu")
-    _assert_within(new[2], jcb, RTOL * np.abs(jcb) + ACT_JCB_ATOL, "jcb")
-    var_atol = 2.0 * np.abs(jcb) * ACT_JCB_ATOL * var_in
+    _assert_within(new[0], mu, RTOL * np.abs(mu) + mu_atol, "mu")
+    _assert_within(new[2], jcb, RTOL * np.abs(jcb) + ACT_ATOL, "jcb")
     _assert_within(new[1], var, RTOL * np.abs(var) + var_atol, "var")
+
+
+def linearized_var_atol(jcb, var_in):
+    """var = jcb^2 var_in carries the jcb error: 2 |jcb| ACT_ATOL var_in."""
+    jcb = np.asarray(jcb, dtype=np.float64)
+    return 2.0 * np.abs(jcb) * ACT_ATOL * np.asarray(var_in, dtype=np.float64)
+
+
+def closed_form_var_atol(var_in):
+    """var = var_in g(mu / sqrt(var_in)) with g of size <= 1, so float32
+    rounds it to ACT_ATOL var_in."""
+    return ACT_ATOL * np.asarray(var_in, dtype=np.float64)

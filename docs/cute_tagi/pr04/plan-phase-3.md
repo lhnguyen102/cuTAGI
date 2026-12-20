@@ -3,7 +3,10 @@
 design: sec 1 (scope), 9 (invariants) · depends: pr04.1 · branch: cute/pr04
 
 ## Changes from earlier PRs
-none
+- C19: legacy Remax takes its relu moments from mixture_relu_mean_var, whose var loses up to
+  1.7e-3 relative in float32. stealth Remax reuses clamped_normal (src/kern/act_math.h), so
+  its fwd var vs legacy differs by that error carried through the log moments: size the
+  legacy gate from it, vs ref64 keep D2
 
 ## Objective
 the row-wise activations (each output depends on the whole row) match legacy, including their

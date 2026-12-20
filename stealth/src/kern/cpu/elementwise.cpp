@@ -6,9 +6,9 @@ namespace stealth::kern::cpu {
 
 void act_fwd(Act act, const Moments& in, const Moments& out, float* jcb) {
     for (size_t i = 0; i < in.shape.size(); i++) {
-        const ActAt at = act_at(act, in.mu[i]);
+        const ActAt at = act_at(act, in.mu[i], in.var[i], i);
         out.mu[i] = at.mu;
-        out.var[i] = at.jcb * in.var[i] * at.jcb;
+        out.var[i] = at.var;
         jcb[i] = at.jcb;
     }
 }

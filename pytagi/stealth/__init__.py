@@ -1,7 +1,11 @@
 from cutagi_stealth import manual_seed, version
 
 from pytagi.stealth.activation import (
+    EvenExp,
     LeakyReLU,
+    MixtureReLU,
+    MixtureSigmoid,
+    MixtureTanh,
     ReLU,
     Sigmoid,
     Softplus,
