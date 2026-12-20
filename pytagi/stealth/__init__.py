@@ -1,13 +1,16 @@
 from cutagi_stealth import manual_seed, version
 
 from pytagi.stealth.activation import (
+    ClosedFormSoftmax,
     EvenExp,
     LeakyReLU,
     MixtureReLU,
     MixtureSigmoid,
     MixtureTanh,
     ReLU,
+    Remax,
     Sigmoid,
+    Softmax,
     Softplus,
     Tanh,
 )

@@ -1,9 +1,15 @@
-"""Activations of each element alone.
+"""Activations.
 
-For an input z ~ N(mu, var), ReLU to Softplus are linearized at the mean:
-mu_out = f(mu), var_out = f'(mu)^2 var, jcb = f'(mu). The mixture acts and
-EvenExp give the exact mean and variance of f(z) and jcb = Cov(z, f(z)) / var.
-The backward pass scales the delta of the output by jcb, dvar by jcb^2.
+Of each element alone: for an input z ~ N(mu, var), ReLU to Softplus are
+linearized at the mean: mu_out = f(mu), var_out = f'(mu)^2 var, jcb = f'(mu).
+The mixture acts and EvenExp give the exact mean and variance of f(z) and
+jcb = Cov(z, f(z)) / var. The backward pass scales the delta of the output by
+jcb, dvar by jcb^2.
+
+Of each row (the last dimension): Softmax, Remax and ClosedFormSoftmax. Their
+backward pass applies the expected Jacobian of the row,
+J_ij = (delta_ij - mu_out_i) rho_j: dmu_in = J^T dmu_out,
+dvar_in = (J^2)^T dvar_out.
 """
 
 import cutagi_stealth
@@ -69,3 +75,32 @@ class EvenExp(_ElementwiseAct):
     pass through."""
 
     _act = cutagi_stealth.Act.even_exp
+
+
+class _RowwiseAct:
+    _act: cutagi_stealth.RowAct
+
+    def __init__(self):
+        self._cpp_backend = cutagi_stealth.RowwiseAct(self._act)
+
+
+class Softmax(_RowwiseAct):
+    """exp(x) / sum exp(x) over the row, linearized at the mean. var adds the
+    variance of the row's largest input to each input's; rho = mu_out."""
+
+    _act = cutagi_stealth.RowAct.softmax
+
+
+class Remax(_RowwiseAct):
+    """M / sum M over the row, M = MixtureReLU(x), with M and sum M
+    log-normal. rho = P(x > 0) / E[sum M]."""
+
+    _act = cutagi_stealth.RowAct.remax
+
+
+class ClosedFormSoftmax(_RowwiseAct):
+    """exp(x) / sum exp(x) over the row with exp(x) and its sum log-normal;
+    the row is not normalized. Mean in [1e-5, 1], variance at least 1e-5;
+    rho = mu_out."""
+
+    _act = cutagi_stealth.RowAct.closed_form_softmax

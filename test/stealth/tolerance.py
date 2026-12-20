@@ -120,6 +120,57 @@ def linearized_var_atol(jcb, var_in):
     return 2.0 * np.abs(jcb) * ACT_ATOL * np.asarray(var_in, dtype=np.float64)
 
 
+def row_rtol(cols):
+    """A row act divides by a sum over the cols terms of its row: the D2
+    sum term 1e-6 sqrt(cols) applies relative to the output."""
+    return RTOL + MU_ATOL_PER_SQRT_K * np.sqrt(cols)
+
+
+def assert_row_act_close(new, ref, cols, inherited_rtol=0.0):
+    """new, ref: (mu, var) of a row act over rows of cols elements.
+
+    inherited_rtol: the relative error each element takes from a computation
+    before the row act, such as remax_inherited_rtol.
+    """
+    rtol = row_rtol(cols) + inherited_rtol
+    for name, i in [("mu", 0), ("var", 1)]:
+        ref64 = np.asarray(ref[i], dtype=np.float64)
+        _assert_within(new[i], ref64, rtol * np.abs(ref64), name)
+
+
+def remax_inherited_rtol(mixture_relu, ref):
+    """Remax takes the log moments of M = MixtureReLU(z), so it carries the
+    relative error of M's mu and var: at most 1.35 times their sum, measured
+    on cpu and cuda (CHANGES C21); the gate allows 2 times.
+    mixture_relu, ref: (mu, var) of M from the library and ref64."""
+    errors = [
+        np.abs(np.asarray(new, np.float64) - ref_moment) / np.abs(ref_moment)
+        for new, ref_moment in zip(mixture_relu, ref)
+    ]
+    return 2.0 * (errors[0] + errors[1])
+
+
+# float32 holds no smaller normal number: rho below it loses its precision.
+FLOAT32_TINY = float(np.finfo(np.float32).tiny)
+
+
+def assert_row_delta_close(new, ref, rho, dout, cols):
+    """new, ref: (dmu, dvar) of the input of a row act; dout: of its output.
+
+    dmu_in_j = rho_j (dmu_j - sum_i mu_i dmu_i) can cancel: the atol is
+    row_rtol of rho_j times the row's largest |dmu|, rho_j^2 for dvar.
+    """
+    rtol = row_rtol(cols)
+    rho = np.asarray(rho, dtype=np.float64)
+    for name, i, scale in [("dmu", 0, rho), ("dvar", 1, rho**2)]:
+        ref64 = np.asarray(ref[i], dtype=np.float64)
+        largest = np.abs(np.asarray(dout[i], np.float64)).max(
+            axis=-1, keepdims=True
+        )
+        tol = rtol * (np.abs(ref64) + (scale + FLOAT32_TINY) * largest)
+        _assert_within(new[i], ref64, tol, name)
+
+
 def closed_form_var_atol(var_in):
     """var = var_in g(mu / sqrt(var_in)) with g of size <= 1, so float32
     rounds it to ACT_ATOL var_in."""

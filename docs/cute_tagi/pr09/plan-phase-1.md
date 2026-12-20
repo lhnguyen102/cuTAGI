@@ -4,6 +4,9 @@ design: sec 7 (S1, P1-P6) · depends: pr08 · branch: cute/pr09
 
 ## Changes from earlier PRs
 - C10: Layer has no diagnostics() or set_option() yet: add diagnostics() and its Diag type here
+- C20: RowwiseAct and kern::row_act_bwd apply the rank-1 row Jacobian; the score softmax inside
+  attention keeps legacy main's diagonal jcb (V1 vs legacy) until rank1_jacobian reaches main
+  (D18)
 
 ## Objective
 MultiheadAttention runs in stealth as one graph node with main's flags and matches legacy over

@@ -22,6 +22,12 @@ void bind_act(py::module_& m) {
     py::class_<ElementwiseAct, Layer, std::shared_ptr<ElementwiseAct>>(
         m, "ElementwiseAct")
         .def(py::init<kern::Act>());
+    py::enum_<kern::RowAct>(m, "RowAct")
+        .value("softmax", kern::RowAct::kSoftmax)
+        .value("remax", kern::RowAct::kRemax)
+        .value("closed_form_softmax", kern::RowAct::kClosedFormSoftmax);
+    py::class_<RowwiseAct, Layer, std::shared_ptr<RowwiseAct>>(m, "RowwiseAct")
+        .def(py::init<kern::RowAct>());
 }
 
 }  // namespace stealth

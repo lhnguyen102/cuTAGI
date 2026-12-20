@@ -24,6 +24,39 @@ edited: files changed (design sections, phase files)
 
 ## Entries
 
+### C21  2026-12-20  found in pr04.3  ->  affects pr04 (phase 3), pr07 (phase 2), pr08 (phase 1)
+what:   kern::cpu row sums accumulate in double; kern::cuda sums a row with one block and a
+        fixed-order block_reduce (src/kern/cuda/reduce.cu), so both are deterministic.
+        row act gate (assert_row_act_close, assert_row_delta_close): rtol 1e-5 + 1e-6 sqrt(cols)
+        relative to the output; the delta atol is that rtol of rho_j max|dmu_out| (rho_j^2
+        for dvar) + the float32 underflow 1.2e-38. Remax vs ref64 and legacy also allows
+        2 x the measured relative error of the MixtureReLU (mu + var) of each library
+        (remax_inherited_rtol): it was 1.35 x at most. replaces C19's "vs ref64 keep D2"
+why:    a float sum in index order over a 50267-wide row: Remax rows summed to 0.99988, var
+        off by 2.8e-4. MixtureReLU var is 2.3e-4 off ref64 in its tail (mu -3.5, var 0.75:
+        a^2 cancellation inside C19's atol), and Remax takes log moments of it, so "vs ref64
+        keep D2" (C19) did not hold. a C19-atol bound instead would allow 100% at the 1e-6
+        floor
+edited: 2026-12-13_design.md sec 9; pr04/plan-phase-3.md, pr07/plan-phase-2.md,
+        pr08/plan-phase-1.md
+
+### C20  2026-12-20  found in pr04.3  ->  affects pr04 (phase 3), pr06 (phase 1), pr09 (phase 1)
+what:   Softmax, Remax, ClosedFormSoftmax backward = expected row Jacobian
+        J = (I - mu_out 1^T) diag(rho) (D24), O(cols) per row, not legacy's diagonal jcb.
+        rho = mu_out (Softmax, ClosedFormSoftmax: the note's log-normal "MM-Softmax", sec 3),
+        P(z > 0) / E[sum M] (Remax). one C++ layer
+        RowwiseAct(kern::RowAct), kern::row_act_fwd / row_act_bwd (kern/reduce.h). Saved gets
+        `output` (points to the output edge, as input, C11); Saved.jcb holds rho.
+        legacy compared on fwd mu, var only; input delta vs ref64 only (+ dense J check, 1^T J
+        = 0). forward math as legacy (Ha): Softmax var (p (1 - p))^2 (var + var at the row's
+        first max); ClosedFormSoftmax with legacy CUDA's floors, mu in [1e-5, 1], var >= 1e-5
+why:    Ha chose the full row Jacobian (Goulet, Nguyen, Florensa-Montilla 2026, "Low-rank Stein
+        Jacobians for normalization layers", eq. 4, 5, 7). backward reads mu_out of every
+        element of the row, which Saved did not keep. legacy CPU and CUDA ClosedFormSoftmax
+        differ (CUDA floors), legacy CUDA Softmax picks the wrong max (LEGACY_DIFFS.md)
+edited: 2026-12-13_design.md D24, sec 1, 5.2, 5.5, 9; pr04/plan-phase-3.md,
+        pr06/plan-phase-1.md, pr09/plan-phase-1.md
+
 ### C19  2026-12-20  found in pr04.2  ->  affects pr04 (phases 2, 3), pr12 (phase 1)
 what:   act_at(act, mu, var, index) returns (mu, var, jcb); EvenExp reads the parity of the
         row-major index. the mixture acts are moments of a clamped normal (clamped_normal in

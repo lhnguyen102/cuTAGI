@@ -3,7 +3,8 @@
 design: sec 1, D13, D19 · depends: pr06 · branch: cute/pr08
 
 ## Changes from earlier PRs
-none
+- C21: reduce.cu has block_reduce (fixed order, one block per row) and reduce.cpp sums rows in
+  double: reuse them for the row mean/var
 
 ## Objective
 the transformer norms work; RMSNorm uses the full Jacobian only, checked against float64.

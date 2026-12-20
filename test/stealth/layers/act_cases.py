@@ -124,8 +124,12 @@ class PairCase:
         mu_z, var_z = ref64_linear.fwd(
             self.mu_x, self.var_x, mu_w1, var_w1, mu_b1, var_b1
         )
-        _, _, jcb = ref64_act.fwd(self.name, mu_z, var_z)
         dmu_a, dvar_a = ref64_linear.input_delta(self.dmu_z, self.dvar_z, mu_w2)
-        dmu_z, dvar_z = ref64_act.input_delta(dmu_a, dvar_a, jcb)
+        if self.name in ref64_act.ROW_ACTS:
+            mu_a, _, rho = ref64_act.row_fwd(self.name, mu_z, var_z)
+            dmu_z, dvar_z = ref64_act.row_input_delta(dmu_a, dvar_a, mu_a, rho)
+        else:
+            _, _, jcb = ref64_act.fwd(self.name, mu_z, var_z)
+            dmu_z, dvar_z = ref64_act.input_delta(dmu_a, dvar_a, jcb)
         delta = ref64_linear.input_delta(dmu_z, dvar_z, mu_w1)
         return delta, SimpleNamespace(dmu_z=dmu_z, mu_b=mu_w1)

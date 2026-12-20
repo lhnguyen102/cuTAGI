@@ -6,6 +6,8 @@ design: sec 1 (scope), 5.5 · depends: pr07.1 · branch: cute/pr07
 - C10: BatchNorm2d is the first layer that differs in train and eval: add Ctx.train and
   net.train() / net.eval() here
 - C15: BatchNorm2d and the pools return N from update_batch_size (pools have no params)
+- C21: reduce.cu has block_reduce (fixed order, one block per row) and reduce.cpp sums rows in
+  double: reuse them for the BN batch stats
 
 ## Objective
 the remaining ResNet layers match legacy in train and eval mode.

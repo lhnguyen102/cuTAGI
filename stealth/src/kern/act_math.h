@@ -20,8 +20,9 @@ struct ActAt {
     float jcb;
 };
 
-// Legacy keeps the mean of MixtureReLU and the variance of the three mixture
-// acts at or above this.
+// Legacy keeps the mean of MixtureReLU, the variance of the three mixture acts
+// and the mean of each Remax output before its row is normalized at or above
+// this.
 inline constexpr float kMixtureFloor = 1e-6f;
 
 STEALTH_HOST_DEVICE inline float normal_cdf(float x) {

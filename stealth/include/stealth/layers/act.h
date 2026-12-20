@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "stealth/kern/elementwise.h"
+#include "stealth/kern/reduce.h"
 #include "stealth/layer.h"
 
 namespace stealth {
@@ -22,6 +23,23 @@ class ElementwiseAct : public Layer {
 
    private:
     kern::Act act_;
+};
+
+// An activation of each row (kern/reduce.h). Keeps rho and its output from
+// forward to backward.
+class RowwiseAct : public Layer {
+   public:
+    explicit RowwiseAct(kern::RowAct act) : act_(act) {}
+
+    Shape out_shape(const std::vector<Shape>& in) const override;
+    void forward(Ctx& ctx, const std::vector<Moments>& in, const Moments& out,
+                 Saved& saved) override;
+    void backward(Ctx& ctx, const MomentsDelta& dout,
+                  const std::vector<MomentsDelta>& din,
+                  const Saved& saved) override;
+
+   private:
+    kern::RowAct act_;
 };
 
 }  // namespace stealth
