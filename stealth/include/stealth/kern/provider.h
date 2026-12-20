@@ -1,5 +1,6 @@
 #pragma once
 
+#include "stealth/kern/elementwise.h"
 #include "stealth/kern/moment_gemm.h"
 #include "stealth/kern/update.h"
 
@@ -49,6 +50,18 @@ inline void update_param(Provider provider, const Moments& param,
     provider == Provider::kCuda
         ? cuda::update_param(param, delta, cap_factor, var_factor, stream)
         : cpu::update_param(param, delta, cap_factor, var_factor);
+}
+
+inline void act_fwd(Provider provider, Act act, const Moments& in,
+                    const Moments& out, float* jcb, Stream stream) {
+    provider == Provider::kCuda ? cuda::act_fwd(act, in, out, jcb, stream)
+                                : cpu::act_fwd(act, in, out, jcb);
+}
+
+inline void act_bwd(Provider provider, const MomentsDelta& dout,
+                    const float* jcb, const MomentsDelta& din, Stream stream) {
+    provider == Provider::kCuda ? cuda::act_bwd(dout, jcb, din, stream)
+                                : cpu::act_bwd(dout, jcb, din);
 }
 
 }  // namespace stealth::kern

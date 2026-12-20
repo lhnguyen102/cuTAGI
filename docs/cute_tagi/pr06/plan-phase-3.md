@@ -3,7 +3,7 @@
 design: sec 5.6 (graph), 5.8 (shims), 9 (V2) · depends: pr06.2 · branch: cute/pr06
 
 ## Changes from earlier PRs
-none
+- C17: params after a step use assert_v3_param_close: rtol 1e-4 of before and of the delta
 
 ## Objective
 users can see the traced graph and read any node's moments, and old scripts using
@@ -34,7 +34,7 @@ test/stealth/
 ## Expected results
 - graph() lists every node once; json round-trips through json.loads
 - inspect of the Add node == mu, var computed by hand from inspect of its inputs
-- V2: MLP residual block, 1 step: output, input delta, params rtol 1e-4 vs legacy
+- V2: MLP residual block, 1 step: output, input delta, params rtol 1e-4 vs legacy (C17)
 
 ## Validation
 ```

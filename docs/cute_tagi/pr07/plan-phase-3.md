@@ -3,7 +3,7 @@
 design: sec 9 (V2, V4), 5.8 (Block example) · depends: pr07.2 · branch: cute/pr07
 
 ## Changes from earlier PRs
-none
+- C17: params after a step use assert_v3_param_close: rtol 1e-4 of before and of the delta
 
 ## Objective
 ResNet-18 written as a stealth Module trains on CIFAR-10 to the legacy accuracy, without any
@@ -30,8 +30,8 @@ docs/cute_tagi/pr07/results.md       NEW  CIFAR accuracy
 - Net interface (Python), legacy model with params copied via legacy_map
 
 ## Expected results
-- V2: 1 block, 1 step: output, input delta, params rtol 1e-4
-- V3: full ResNet-18, 1 step: all params rtol 1e-4
+- V2: 1 block, 1 step: output, input delta, params rtol 1e-4 (C17)
+- V3: full ResNet-18, 1 step: all params rtol 1e-4 (C17)
 - V4: CIFAR-10 10 epochs, same seed: test accuracy within +-0.3% of legacy
 
 ## Validation

@@ -1,0 +1,27 @@
+#pragma once
+
+#include <vector>
+
+#include "stealth/kern/elementwise.h"
+#include "stealth/layer.h"
+
+namespace stealth {
+
+// An activation of each element alone (kern/elementwise.h). Keeps its jcb from
+// forward to backward.
+class ElementwiseAct : public Layer {
+   public:
+    explicit ElementwiseAct(kern::Act act) : act_(act) {}
+
+    Shape out_shape(const std::vector<Shape>& in) const override;
+    void forward(Ctx& ctx, const std::vector<Moments>& in, const Moments& out,
+                 Saved& saved) override;
+    void backward(Ctx& ctx, const MomentsDelta& dout,
+                  const std::vector<MomentsDelta>& din,
+                  const Saved& saved) override;
+
+   private:
+    kern::Act act_;
+};
+
+}  // namespace stealth

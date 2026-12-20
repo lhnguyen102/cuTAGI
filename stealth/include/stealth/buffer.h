@@ -19,6 +19,9 @@ class Buffer {
     Buffer() = default;
     Buffer(kern::Provider provider, size_t num_floats);
 
+    // Makes room for num_floats. The contents are undefined afterwards.
+    void reserve(kern::Provider provider, size_t num_floats);
+
     float* data() const { return data_.get(); }
     size_t num_floats() const { return num_floats_; }
     kern::Provider provider() const { return data_.get_deleter().provider; }

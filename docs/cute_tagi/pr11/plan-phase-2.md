@@ -5,6 +5,7 @@ design: sec 9 (V4), 5.8 · depends: pr11.1 · branch: cute/pr11
 ## Changes from earlier PRs
 - C13: net.input_delta() and input_state_update exist since pr03.1; only the shim property and
   the chained use are left
+- C17: params after a step use assert_v3_param_close: rtol 1e-4 of before and of the delta
 
 ## Objective
 the encoder-decoder example trains on stealth with two nets chained as legacy does, and
@@ -35,7 +36,7 @@ docs/cute_tagi/pr11/results.md                 NEW  MSE per epoch, legacy vs ste
 - user interface: autoencoder script, same seed in both libraries
 
 ## Expected results
-- chained nets, 1 step: decoder input delta == legacy within D2; encoder params after step rtol 1e-4
+- chained nets, 1 step: decoder input delta == legacy within D2; encoder params after step rtol 1e-4 (C17)
 - V4: reconstruction MSE after 2 epochs inside the legacy 5-seed min-max band
 
 ## Validation

@@ -3,23 +3,27 @@
 design: sec 1 (scope), 9 (monte carlo) · depends: pr04.1 · branch: cute/pr04
 
 ## Changes from earlier PRs
-none
+- C16: fwd of an elementwise act is gated by assert_act_close (jcb atol 1e-6, var atol from it)
+- C18: one C++ layer ElementwiseAct(kern::Act); the 4 acts are new kern::Act values. act_at in
+  src/kern/act_math.h gives (mu, jcb) and the kernels set var = jcb^2 var: the mixture acts
+  need act_at to take var and return it
 
 ## Objective
 the closed-form (mixture) activations match legacy and their moments match sampling.
 
 ## Scope
 in:
-- `layers/act`: MixtureReLU, MixtureSigmoid, MixtureTanh, EvenExp (cpu + cuda kernels)
+- kern::Act MixtureReLU, MixtureSigmoid, MixtureTanh, EvenExp (cpu + cuda via act_math.h);
+  Python classes in pytagi.stealth
 - ref64 for each (closed-form Gaussian moments)
 out: anything not on main
 
 ## Files
 ```
-stealth/src/
-├── kern/cpu/elementwise.cpp         + mixture acts, EvenExp
-├── kern/cuda/elementwise.cu         + mixture acts, EvenExp
-└── layers/act.cpp                   + MixtureReLU MixtureSigmoid MixtureTanh EvenExp
+stealth/
+├── include/stealth/kern/elementwise.h   + 4 kern::Act values
+├── src/kern/act_math.h                  + mixture acts, EvenExp; act_at takes var
+└── bindings/act.cpp                     + 4 Act values
 pytagi/stealth/activation.py         + 4 classes
 test/stealth/
 ├── ref64/act.py                     + 4 acts

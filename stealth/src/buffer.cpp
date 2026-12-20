@@ -34,6 +34,13 @@ Buffer::Buffer(kern::Provider provider, size_t num_floats)
     fill_zero(provider, data(), num_floats);
 }
 
+void Buffer::reserve(kern::Provider provider, size_t num_floats) {
+    if (provider != this->provider() || num_floats > num_floats_) {
+        *this = Buffer();
+        *this = Buffer(provider, num_floats);
+    }
+}
+
 void FreeFloats::operator()(float* data) const {
     if (provider == kern::Provider::kCuda) {
         cudaFree(data);
@@ -69,11 +76,7 @@ MomentsBuffer::MomentsBuffer(kern::Provider provider, const Shape& shape) {
 }
 
 void MomentsBuffer::reserve(kern::Provider provider, const Shape& shape) {
-    const size_t num_floats = Moments::bytes(shape) / sizeof(float);
-    if (provider != data_.provider() || num_floats > data_.num_floats()) {
-        data_ = Buffer();
-        data_ = Buffer(provider, num_floats);
-    }
+    data_.reserve(provider, Moments::bytes(shape) / sizeof(float));
     shape_ = shape;
 }
 

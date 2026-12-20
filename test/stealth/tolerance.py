@@ -6,6 +6,9 @@ RTOL = 1e-5
 MU_ATOL_PER_SQRT_K = 1e-6
 # Design sec 9: params of a full net after one train step vs legacy.
 V3_RTOL = 1e-4
+# The jcb of tanh (1 - t^2) and sigmoid (s (1 - s)) subtracts from 1, so its
+# float32 error is absolute: the D2 mu atol for terms of size 1.
+ACT_JCB_ATOL = MU_ATOL_PER_SQRT_K
 
 
 def _assert_within(new, ref, tol, name):
@@ -53,19 +56,28 @@ def assert_var_close(new, ref, rtol=RTOL):
     _assert_within(new, ref64, rtol * np.abs(ref64), "var")
 
 
-def assert_step_close(before, new, ref, delta_mu_atol):
+def assert_step_close(before, new, ref, delta_mu_atol, rtol=RTOL):
     """A parameter after a step: within the gate of the delta that was added.
 
     before, new, ref: (mu, var). delta_mu_atol: the D2 atol of the mean delta.
-    The rtol applies to both terms of the sum, so a variance that the step
+    The rtol applies to both terms of the sum, so a value that the step
     brings near zero is not compared to a relative gate of itself.
     """
     for name, i, atol in [("mu", 0, delta_mu_atol), ("var", 1, 0.0)]:
         before64 = np.asarray(before[i], dtype=np.float64)
         ref64 = np.asarray(ref[i], dtype=np.float64)
         added = np.abs(ref64 - before64)
-        tol = RTOL * (np.abs(before64) + added) + atol
+        tol = rtol * (np.abs(before64) + added) + atol
         _assert_within(new[i], ref64, tol, name)
+
+
+def assert_v3_param_close(before, new, legacy):
+    """V3: a parameter after one step of a full net vs legacy, (mu, var).
+
+    The sum of a deep net's delta has no D2 atol, so V3_RTOL applies to both
+    terms of before + delta.
+    """
+    assert_step_close(before, new, legacy, 0.0, rtol=V3_RTOL)
 
 
 def assert_bit_equal(a, b):
@@ -87,3 +99,16 @@ def assert_bit_equal(a, b):
             f"bit-equal: {np.count_nonzero(differs)} of {a.size} differ;"
             f" first at {i}: {a[i]!r} vs {b[i]!r}"
         )
+
+
+def assert_act_close(new, ref, var_in):
+    """new, ref: (mu, var, jcb) of an elementwise act; var_in: its input var.
+
+    var = jcb^2 var_in carries the jcb error: atol 2 |jcb| ACT_JCB_ATOL var_in.
+    """
+    mu, var, jcb = (np.asarray(r, dtype=np.float64) for r in ref)
+    var_in = np.asarray(var_in, dtype=np.float64)
+    _assert_within(new[0], mu, RTOL * np.abs(mu), "mu")
+    _assert_within(new[2], jcb, RTOL * np.abs(jcb) + ACT_JCB_ATOL, "jcb")
+    var_atol = 2.0 * np.abs(jcb) * ACT_JCB_ATOL * var_in
+    _assert_within(new[1], var, RTOL * np.abs(var) + var_atol, "var")

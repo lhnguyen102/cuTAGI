@@ -24,6 +24,30 @@ edited: files changed (design sections, phase files)
 
 ## Entries
 
+### C18  2026-12-20  found in pr04.1  ->  affects pr04 (phase 2)
+what:   one C++ layer ElementwiseAct(kern::Act) for the 5 acts; Python keeps a class each.
+        kern::act_fwd(Act, in, out, jcb) / act_bwd(dout, jcb, din); the formulas sit once in
+        src/kern/act_math.h for both adapters. Saved.jcb is a Buffer the layer reserves
+        (Buffer::reserve). LeakyReLU slope fixed at 0.1 as legacy. Softplus = log1pf(expf(x))
+        (legacy: logf(1 + expf(x)), rel error 0.17 at x = -15; LEGACY_DIFFS.md)
+why:    the 5 acts differ by one formula; a class each would repeat forward/backward 5 times
+edited: 2026-12-13_design.md sec 5.2, 5.5; pr04/plan-phase-2.md
+
+### C17  2026-12-20  found in pr04.1  ->  affects pr06 (phase 3), pr07 (phase 3), pr11 (phase 2)
+what:   V2/V3 "params rtol 1e-4 vs legacy" = assert_v3_param_close: rtol 1e-4 of |before| +
+        |delta|, not of the value after the step. test_v3_linear uses it too
+why:    MNIST MLP on CUDA: 2 of 78400 first-layer weight means end near 1.3e-6 after the step;
+        cuBLAS (legacy) and CuTe add in another order: abs diff 2.3e-10, rel 1.7e-4
+edited: 2026-12-13_design.md sec 9; pr06/plan-phase-3.md, pr07/plan-phase-3.md,
+        pr11/plan-phase-2.md
+
+### C16  2026-12-20  found in pr04.1  ->  affects pr04 (phase 2)
+what:   elementwise act fwd gate (assert_act_close): mu rtol 1e-5; jcb rtol 1e-5 + atol 1e-6;
+        var rtol 1e-5 + atol 2 |jcb| 1e-6 var_in
+why:    tanh jcb = 1 - t^2 cancels: float32 error is ~1e-7 absolute. pure rtol 1e-5 failed
+        4 of 1920 var vs ref64 (rel 1.7e-5 at |x| ~ 3), the same on legacy and stealth
+edited: 2026-12-13_design.md sec 9; pr04/plan-phase-2.md
+
 ### C15  2026-12-20  found in pr03.2  ->  affects pr03 (phase 3), pr07 (phases 1, 2), pr08 (phase 2), pr10 (phases 1, 2), pr11 (phase 1)
 what:   with no set_cap_factor, step clips with legacy's batch rule: 0.1 for 1 sample, 2 below
         256, 3 from 256 (update::default_cap_factor). Net counts the rows of each layer's
