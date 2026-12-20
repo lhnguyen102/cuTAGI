@@ -4,6 +4,7 @@
 #include <string>
 #include <utility>
 
+#include "kern/observation_math.h"
 #include "stealth/kern/provider.h"
 
 namespace stealth {
@@ -21,6 +22,50 @@ Buffer copy_to_provider(const Ctx& ctx, const HostTensor& x) {
     copy_from_host(ctx.provider, buffer.data(), x.values.data(),
                    x.values.size());
     return buffer;
+}
+
+// Labels are floats: every class id up to 2^24 is exact.
+constexpr int kMaxHrcClasses = 1 << kern::kMaxHrcLevels;
+
+kern::HrcTree hrc_tree(int num_classes) {
+    if (num_classes < 2 || num_classes > kMaxHrcClasses) {
+        throw std::invalid_argument("Hrc: num_classes must be in [2, 2^24]");
+    }
+    kern::HrcTree tree{num_classes, 0, 0, {}};
+    while ((1 << tree.num_levels) < num_classes) {
+        tree.num_levels++;
+    }
+    // width[l] = number of units at level l; the leaves are the classes.
+    int width[kern::kMaxHrcLevels + 1];
+    width[tree.num_levels] = num_classes;
+    for (int level = tree.num_levels - 1; level >= 0; level--) {
+        width[level] = (width[level + 1] + 1) / 2;
+    }
+    tree.first_unit[0] = 1;
+    for (int level = 1; level < tree.num_levels; level++) {
+        tree.first_unit[level] = tree.first_unit[level - 1] + width[level - 1];
+    }
+    tree.num_units =
+        kern::hrc_unit_at(tree, num_classes - 1, tree.num_levels - 1);
+    return tree;
+}
+
+void require_class_ids(const HostTensor& labels, int num_classes) {
+    for (const float label : labels.values) {
+        if (!(label >= 0.0f && label < num_classes) ||
+            label != static_cast<float>(static_cast<int>(label))) {
+            throw std::invalid_argument(
+                "Hrc: a label is not a class id in [0, num_classes)");
+        }
+    }
+}
+
+Shape hrc_shape(Shape shape, int dim) {
+    if (shape.rank == 4) {
+        throw std::invalid_argument("Hrc: labels have more than 3 dimensions");
+    }
+    shape.dims[shape.rank++] = dim;
+    return shape;
 }
 
 }  // namespace
@@ -77,6 +122,43 @@ void FromGrad::delta(Ctx& ctx, const Moments& out,
     const Buffer fisher = copy_to_provider(ctx, fisher_);
     kern::observe_from_grad(ctx.provider, out, grad.data(), fisher.data(), dout,
                             ctx.stream);
+}
+
+Hrc::Hrc(int num_classes, HostTensor labels, HostTensor var_obs)
+    : tree_(hrc_tree(num_classes)),
+      labels_(std::move(labels)),
+      var_obs_(std::move(var_obs)) {
+    require_class_ids(labels_, num_classes);
+    require_shape(var_obs_, hrc_shape(labels_.shape, tree_.num_levels),
+                  "var_obs");
+}
+
+void Hrc::delta(Ctx& ctx, const Moments& out, const MomentsDelta& dout) const {
+    if (!(out.shape == hrc_shape(labels_.shape, tree_.num_units))) {
+        throw std::invalid_argument(
+            "observe: hrc needs an output of shape labels.shape + "
+            "(num_units,)");
+    }
+    const Buffer labels = copy_to_provider(ctx, labels_);
+    const Buffer var_obs = copy_to_provider(ctx, var_obs_);
+    kern::observe_hrc(ctx.provider, out, tree_, labels.data(), var_obs.data(),
+                      dout, ctx.stream);
+}
+
+int hrc_num_levels(int num_classes) { return hrc_tree(num_classes).num_levels; }
+
+std::vector<int> hrc_path_units(int num_classes, const HostTensor& labels) {
+    const kern::HrcTree tree = hrc_tree(num_classes);
+    require_class_ids(labels, num_classes);
+    std::vector<int> units;
+    units.reserve(labels.values.size() * tree.num_levels);
+    for (const float label : labels.values) {
+        for (int level = 0; level < tree.num_levels; level++) {
+            units.push_back(
+                kern::hrc_unit_at(tree, static_cast<int>(label), level));
+        }
+    }
+    return units;
 }
 
 }  // namespace stealth

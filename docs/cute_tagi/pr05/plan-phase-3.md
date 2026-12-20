@@ -5,6 +5,8 @@ design: sec 5.7, 5.8 (shims), 9 (V4) · depends: pr05.2 · branch: cute/pr05
 ## Changes from earlier PRs
 C22: observe takes y and var_obs in the shape of the output; legacy scripts pass them flat, so
 the shim reshapes them to the output shape (update_heteros: last dimension halved)
+C23: Hrc takes labels, legacy update_using_indices takes ids + obs from label_to_obs: the shim
+observes gaussian(var_obs) on a dense y that is NaN off the path (NaN -> delta 0), equal to hrc
 
 ## Objective
 an old training script runs on stealth unchanged except the import, and reaches the legacy
@@ -24,7 +26,7 @@ pytagi/stealth/output_updater.py     NEW  shim -> observe
 test/stealth/nets/
 ├── test_v4_mnist.py                 NEW  (slow)
 └── test_o8_regression.py            NEW
-docs/cute_tagi/pr05/results.md       NEW  acc, RMSE, LL
+docs/cute_tagi/pr05/results.md       + acc, RMSE, LL (O3 time from phase 2)
 ```
 
 ## Seams to test at

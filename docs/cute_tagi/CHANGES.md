@@ -24,6 +24,22 @@ edited: files changed (design sections, phase files)
 
 ## Entries
 
+### C23  2026-12-20  found in pr05.2  ->  affects pr05 (phase 3), pr08 (phase 3)
+what:   Python ObservationModel.hrc(num_classes, var), not hrc(tree): the tree is fixed by
+        num_classes. y = one class id per token; the output has the shape of y plus num_units
+        (legacy HRCSoftmax.len); model.indices(y) -> int32 1-based ids, y.shape + (num_levels,).
+        C++ Hrc(num_classes, labels, var_obs) and kern::observe_hrc sit in observation.h and
+        kern/observation.h (C22), no observation_hrc.* files. a path unit is computed from the
+        label, first_unit[level] + (label >> (num_levels - level)) (kern::HrcTree), no class
+        table; labels travel as floats, so num_classes <= 2^24. Hrc takes the dense output
+        only: the sparse readout output (tokens, num_levels) is added in pr08.3
+why:    legacy Utils.label_to_obs is a cached numpy lookup since #149: 0.045 ms per call at
+        B*T = 1024, 50267 classes (70 ms on the first call), not 19 ms. Ha kept the GPU path:
+        it copies 1024 labels instead of 16k ids + obs. how Hrc learns that the output is
+        sparse depends on pr08.3's Net state. legacy update_using_indices takes ids + obs,
+        not labels
+edited: 2026-12-13_design.md sec 5.2, 5.7, 9; pr05/plan-phase-{2,3}.md, pr08/plan-phase-3.md
+
 ### C22  2026-12-20  found in pr05.1  ->  affects pr05 (phases 2, 3), pr06 (phase 2)
 what:   ObservationModel::delta(Ctx, out, dout): an adapter holds its observation as host
         arrays, Gaussian(y, var_obs), Heteroscedastic(y), FromGrad(grad, fisher), and copies

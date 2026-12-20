@@ -40,6 +40,18 @@ __global__ void observe_heteroscedastic_kernel(Moments out, const float* y,
     });
 }
 
+// layout has one element per (token, level). The path units of a token are
+// distinct, so no two threads write the same element.
+__global__ void observe_hrc_kernel(Moments out, HrcTree tree,
+                                   const float* labels, const float* var_obs,
+                                   MomentsDelta dout, MatrixLayout layout) {
+    for_each_element(layout, [&](int, int path_index) {
+        observe_hrc_at(out, tree, labels, var_obs, dout,
+                       path_index / tree.num_levels,
+                       path_index % tree.num_levels);
+    });
+}
+
 }  // namespace
 
 void observe_gaussian(const Moments& out, const float* y, const float* var_obs,
@@ -65,6 +77,20 @@ void observe_heteroscedastic(const Moments& out, const float* y,
                                      kElementwiseThreads, 0, stream>>>(
         out, y, dout, layout);
     check_cuda(cudaGetLastError(), "observe_heteroscedastic");
+}
+
+void observe_hrc(const Moments& out, const HrcTree& tree, const float* labels,
+                 const float* var_obs, const MomentsDelta& dout,
+                 Stream stream) {
+    const size_t bytes = dout.shape.size() * sizeof(float);
+    check_cuda(cudaMemsetAsync(dout.dmu, 0, bytes, stream), "observe_hrc");
+    check_cuda(cudaMemsetAsync(dout.dvar, 0, bytes, stream), "observe_hrc");
+    const size_t num_tokens = out.shape.size() / tree.num_units;
+    const MatrixLayout layout =
+        row_vector(static_cast<int>(num_tokens * tree.num_levels));
+    observe_hrc_kernel<<<elementwise_blocks(layout), kElementwiseThreads, 0,
+                         stream>>>(out, tree, labels, var_obs, dout, layout);
+    check_cuda(cudaGetLastError(), "observe_hrc");
 }
 
 }  // namespace stealth::kern::cuda

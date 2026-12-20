@@ -104,4 +104,13 @@ inline void observe_heteroscedastic(Provider provider, const Moments& out,
         : cpu::observe_heteroscedastic(out, y, dout);
 }
 
+inline void observe_hrc(Provider provider, const Moments& out,
+                        const HrcTree& tree, const float* labels,
+                        const float* var_obs, const MomentsDelta& dout,
+                        Stream stream) {
+    provider == Provider::kCuda
+        ? cuda::observe_hrc(out, tree, labels, var_obs, dout, stream)
+        : cpu::observe_hrc(out, tree, labels, var_obs, dout);
+}
+
 }  // namespace stealth::kern

@@ -1,5 +1,7 @@
 #include "stealth/kern/observation.h"
 
+#include <algorithm>
+
 #include "../observation_math.h"
 
 namespace stealth::kern::cpu {
@@ -40,6 +42,18 @@ void observe_heteroscedastic(const Moments& out, const float* y,
         dout.dvar[i] = at.mean.dvar;
         dout.dmu[i + 1] = at.noise.dmu;
         dout.dvar[i + 1] = at.noise.dvar;
+    }
+}
+
+void observe_hrc(const Moments& out, const HrcTree& tree, const float* labels,
+                 const float* var_obs, const MomentsDelta& dout) {
+    std::fill_n(dout.dmu, dout.shape.size(), 0.0f);
+    std::fill_n(dout.dvar, dout.shape.size(), 0.0f);
+    const size_t num_tokens = out.shape.size() / tree.num_units;
+    for (size_t token = 0; token < num_tokens; token++) {
+        for (int level = 0; level < tree.num_levels; level++) {
+            observe_hrc_at(out, tree, labels, var_obs, dout, token, level);
+        }
     }
 }
 

@@ -16,10 +16,21 @@ def _float32(x) -> np.ndarray:
 
 
 class ObservationModel:
-    """Build one with gaussian, heteroscedastic or from_grad."""
+    """Build one with gaussian, heteroscedastic, hrc or from_grad."""
 
-    def __init__(self, make: Callable[[np.ndarray | None], object]):
+    def __init__(
+        self,
+        make: Callable[[np.ndarray | None], object],
+        indices: Callable[[np.ndarray], np.ndarray] | None = None,
+    ):
         self._make = make
+        self._indices = indices
+
+    def indices(self, y: np.ndarray) -> np.ndarray:
+        """The output units that y observes: hrc only."""
+        if self._indices is None:
+            raise ValueError("only hrc observes a subset of the output units")
+        return self._indices(y)
 
     @staticmethod
     def gaussian(var) -> "ObservationModel":
@@ -51,6 +62,38 @@ class ObservationModel:
             return cutagi_stealth.Heteroscedastic(_float32(y))
 
         return ObservationModel(make)
+
+    @staticmethod
+    def hrc(num_classes: int, var) -> "ObservationModel":
+        """Hierarchical softmax: the output has one unit per node of a binary
+        tree over num_classes, and y holds one class id per token. Each class
+        is the path of num_levels = ceil(log2(num_classes)) units, observed
+        at +1 or -1 on each as gaussian(var); every other unit gets 0. The
+        output has the shape of y plus a last dimension of num_units, the
+        largest unit id.
+
+        indices(y) gives the 1-based unit ids of each path, shape
+        y.shape + (num_levels,), as legacy Utils.label_to_obs.
+
+        Args:
+            num_classes: Number of classes, 2 to 2^24.
+            var: Observation noise variance, a float or an array that
+                broadcasts to y.shape + (num_levels,).
+        """
+
+        def indices(y):
+            return cutagi_stealth.hrc_path_units(num_classes, _float32(y))
+
+        def make(y):
+            labels = _float32(y)
+            num_levels = cutagi_stealth.hrc_num_levels(num_classes)
+            return cutagi_stealth.Hrc(
+                num_classes,
+                labels,
+                np.broadcast_to(_float32(var), (*labels.shape, num_levels)),
+            )
+
+        return ObservationModel(make, indices)
 
     @staticmethod
     def from_grad(grad, fisher) -> "ObservationModel":

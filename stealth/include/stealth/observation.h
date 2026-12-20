@@ -1,6 +1,9 @@
 #pragma once
 
+#include <vector>
+
 #include "stealth/buffer.h"
+#include "stealth/kern/observation.h"
 #include "stealth/layer.h"
 
 namespace stealth {
@@ -63,5 +66,33 @@ class FromGrad : public ObservationModel {
     HostTensor grad_;
     HostTensor fisher_;
 };
+
+// Hierarchical softmax over num_classes (kern::HrcTree): each label is observed
+// at +1 or -1 on the units of its path, y ~ N(out, var_obs) there, as Gaussian;
+// every other unit gets 0.
+class Hrc : public ObservationModel {
+   public:
+    // labels: one class id in [0, num_classes) per token, as floats.
+    // var_obs: labels.shape + (num_levels,). Throws std::invalid_argument if
+    // num_classes is not in [2, 2^24], a label is not a class id or var_obs
+    // has another shape.
+    Hrc(int num_classes, HostTensor labels, HostTensor var_obs);
+
+    // out: labels.shape + (num_units,).
+    void delta(Ctx& ctx, const Moments& out,
+               const MomentsDelta& dout) const override;
+
+   private:
+    kern::HrcTree tree_;
+    HostTensor labels_;
+    HostTensor var_obs_;
+};
+
+// ceil(log2 num_classes). Throws as Hrc.
+int hrc_num_levels(int num_classes);
+
+// The 1-based unit ids of each label's path, labels.shape + (num_levels,)
+// in row-major order. Throws as Hrc.
+std::vector<int> hrc_path_units(int num_classes, const HostTensor& labels);
 
 }  // namespace stealth

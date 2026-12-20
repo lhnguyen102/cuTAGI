@@ -7,6 +7,7 @@ import cutagi
 import numpy as np
 
 import pytagi.nn as legacy_nn
+from pytagi import Utils
 from pytagi.stealth import Linear, Moments, ObservationModel, Sequential
 
 SHAPE = (5, 13)
@@ -48,6 +49,17 @@ def legacy_heteroscedastic(out, y):
     delta = cutagi.BaseDeltaStates(out.mu.size, out.mu.shape[0])
     legacy_nn.OutputUpdater("cpu").update_heteros(
         legacy_states(out), y.ravel(), delta
+    )
+    return tuple(
+        np.reshape(d, out.mu.shape) for d in (delta.delta_mu, delta.delta_var)
+    )
+
+
+def legacy_hrc(out, num_classes, labels, var_obs):
+    y, idx, _ = Utils().label_to_obs(labels.astype(np.int32), num_classes)
+    delta = cutagi.BaseDeltaStates(out.mu.size, out.mu.shape[0])
+    legacy_nn.OutputUpdater("cpu").update_using_indices(
+        legacy_states(out), y, var_obs.ravel(), idx, delta
     )
     return tuple(
         np.reshape(d, out.mu.shape) for d in (delta.delta_mu, delta.delta_var)
@@ -214,9 +226,37 @@ class ObservationTests:
         self.assertTrue((new[0][:2, :4] == 0).all())
         assert_obs_delta_close(new, legacy_heteroscedastic(out, y))
 
+    def test_hrc_matches_legacy_update_using_indices(self):
+        rng = np.random.default_rng(8)
+        for num_classes, num_tokens in [(10, 7), (50267, 4)]:
+            with self.subTest(num_classes=num_classes):
+                num_units = Utils().get_hierarchical_softmax(num_classes).len
+                out = random_output(rng, (num_tokens, num_units))
+                labels = rng.integers(0, num_classes, num_tokens)
+                labels[1] = labels[0]
+                path_units = ObservationModel.hrc(num_classes, 1.0).indices(
+                    labels
+                )
+                var_obs = rng.uniform(0.01, 1.0, path_units.shape)
+                var_obs = var_obs.astype(np.float32)
+                root = 0
+                out.var[0, root] = var_obs[0, 0] = 0.0
+                model = ObservationModel.hrc(num_classes, var_obs)
+
+                new = observed_delta(self.device, out, labels, model)
+
+                legacy = legacy_hrc(out, num_classes, labels, var_obs)
+                path = np.zeros(out.mu.shape, bool)
+                np.put_along_axis(path, path_units - 1, True, 1)
+                self.assertTrue((new[0][~path] == 0).all())
+                self.assertTrue((new[1][path][1:] < 0).all())
+                self.assertEqual(new[1][0, root], 0.0)
+                assert_obs_delta_close(new, legacy)
+
     def test_observation_that_does_not_fit_the_output_raises(self):
         rng = np.random.default_rng(7)
         odd, even = random_output(rng, (5, 13)), random_output(rng, (5, 14))
+        hrc_out = random_output(rng, (5, 11))
         cases = {
             "y shape": (odd, np.zeros((5, 12)), ObservationModel.gaussian(1.0)),
             "odd pairs": (
@@ -239,6 +279,22 @@ class ObservationTests:
                 odd.mu,
                 ObservationModel.from_grad(odd.mu, 1.0),
             ),
+            "hrc width": (odd, np.zeros(5), ObservationModel.hrc(10, 1.0)),
+            "hrc label": (
+                hrc_out,
+                np.array([0, 1, 2, 3, 10]),
+                ObservationModel.hrc(10, 1.0),
+            ),
+            "hrc integer label": (
+                hrc_out,
+                np.array([0, 1, 2, 3, 0.5]),
+                ObservationModel.hrc(10, 1.0),
+            ),
+            "hrc classes": (
+                random_output(rng, (5, 1)),
+                np.zeros(5),
+                ObservationModel.hrc(1, 1.0),
+            ),
         }
         for name, (out, y, model) in cases.items():
             with self.subTest(name), self.assertRaises(ValueError):
@@ -249,6 +305,28 @@ class ObservationTests:
         net.to_device(self.device)
         with self.assertRaisesRegex(RuntimeError, "forward"):
             net.observe(np.zeros((1, 2)), ObservationModel.gaussian(1.0))
+
+
+class TestHrcIndices(unittest.TestCase):
+    def test_indices_equal_legacy_label_to_obs(self):
+        for num_classes in [2, 10, 16, 50267]:
+            with self.subTest(num_classes=num_classes):
+                labels = np.arange(num_classes)
+                _, legacy_idx, num_levels = Utils().label_to_obs(
+                    labels.astype(np.int32), num_classes
+                )
+
+                idx = ObservationModel.hrc(num_classes, 1.0).indices(labels)
+
+                self.assertEqual(idx.dtype, np.int32)
+                self.assertEqual(idx.shape, (num_classes, num_levels))
+                np.testing.assert_array_equal(idx.ravel(), legacy_idx)
+
+    def test_indices_keep_the_shape_of_the_labels(self):
+        labels = np.array([[3, 0, 9], [9, 1, 4]])
+        idx = ObservationModel.hrc(10, 1.0).indices(labels)
+        self.assertEqual(idx.shape, (2, 3, 4))
+        np.testing.assert_array_equal(idx[0, 2], idx[1, 0])
 
 
 class TestObservationCpu(ObservationTests, unittest.TestCase):

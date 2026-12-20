@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "host_device.h"
+#include "stealth/kern/observation.h"
 
 // The observation formulas, shared by kern::cpu and kern::cuda. The order of
 // the float operations is that of legacy base_output_updater.cpp.
@@ -71,6 +72,31 @@ STEALTH_HOST_DEVICE inline HeteroscedasticAt heteroscedastic_at(
         {inv_var_noise * (mu_noise_post - mu_noise),
          inv_var_noise * inv_var_noise * (var_noise_post - var_noise)});
     return {mean, noise};
+}
+
+STEALTH_HOST_DEVICE inline int hrc_unit_at(const HrcTree& tree, int label,
+                                           int level) {
+    return tree.first_unit[level] + (label >> (tree.num_levels - level));
+}
+
+STEALTH_HOST_DEVICE inline float hrc_obs_at(const HrcTree& tree, int label,
+                                            int level) {
+    return (label >> (tree.num_levels - 1 - level)) & 1 ? -1.0f : 1.0f;
+}
+
+// Writes the delta of the path unit of token's label at level; out holds
+// num_units per token, var_obs num_levels.
+STEALTH_HOST_DEVICE inline void observe_hrc_at(
+    const Moments& out, const HrcTree& tree, const float* labels,
+    const float* var_obs, const MomentsDelta& dout, size_t token, int level) {
+    const int label = static_cast<int>(labels[token]);
+    const size_t i =
+        token * tree.num_units + hrc_unit_at(tree, label, level) - 1;
+    const DeltaAt at =
+        gaussian_at(out.mu[i], out.var[i], hrc_obs_at(tree, label, level),
+                    var_obs[token * tree.num_levels + level]);
+    dout.dmu[i] = at.dmu;
+    dout.dvar[i] = at.dvar;
 }
 
 }  // namespace stealth::kern
