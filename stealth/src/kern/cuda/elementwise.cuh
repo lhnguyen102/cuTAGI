@@ -8,6 +8,10 @@ namespace stealth::kern::cuda {
 
 constexpr int kElementwiseThreads = 256;
 
+__host__ __device__ inline MatrixLayout row_vector(int size) {
+    return {1, size, static_cast<size_t>(size), 1};
+}
+
 inline int elementwise_blocks(const MatrixLayout& layout) {
     const size_t blocks =
         (layout.size() + kElementwiseThreads - 1) / kElementwiseThreads;

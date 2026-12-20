@@ -9,13 +9,15 @@
 namespace stealth::tune {
 
 kern::Cfg pick_moment_gemm_fwd(Tuner& tuner, MomentsView a, MomentsView b,
-                               const MatrixLayout& z, kern::GemmEpi epi);
+                               const MatrixLayout& z, kern::GemmEpi epi,
+                               Stream stream);
 
 kern::Cfg pick_moment_gemm_bwd_in(Tuner& tuner, MomentsDeltaView dz,
-                                  MomentsView b, const MatrixLayout& da);
+                                  MomentsView b, const MatrixLayout& da,
+                                  Stream stream);
 
 kern::Cfg pick_moment_gemm_bwd_par(Tuner& tuner, MomentsView a,
                                    MomentsDeltaView dz, MomentsView b,
-                                   const MatrixLayout& db);
+                                   const MatrixLayout& db, Stream stream);
 
 }  // namespace stealth::tune

@@ -1,0 +1,59 @@
+#pragma once
+
+#include <string>
+#include <vector>
+
+#include "stealth/buffer.h"
+#include "stealth/kern/provider.h"
+#include "stealth/moments.h"
+#include "stealth/stream.h"
+#include "stealth/tune/tuner.h"
+#include "stealth/workspace.h"
+
+namespace stealth {
+
+// Where and with what a layer runs its kernels.
+struct Ctx {
+    kern::Provider provider;
+    Stream stream;
+    Workspace& workspace;
+    tune::Tuner& tuner;
+};
+
+// What backward and param_delta read from the forward pass. The caller keeps
+// these tensors unchanged until then.
+struct Saved {
+    Moments input;
+};
+
+// A learnable tensor with its PyTorch name and shape.
+struct Param {
+    std::string name;
+    MomentsBuffer value;
+    MomentsBuffer delta;  // of the last backward pass
+};
+
+// One node of a network: a list of inputs, one output.
+class Layer {
+   public:
+    virtual ~Layer() = default;
+
+    // Throws std::invalid_argument if the layer does not accept `in`.
+    virtual Shape out_shape(const std::vector<Shape>& in) const = 0;
+
+    virtual void forward(Ctx& ctx, const std::vector<Moments>& in,
+                         const Moments& out, Saved& saved) = 0;
+
+    // Applies the Jacobian of this layer only. Overwrites din, one per input.
+    virtual void backward(Ctx& ctx, const MomentsDelta& dout,
+                          const std::vector<MomentsDelta>& din,
+                          const Saved& saved) = 0;
+
+    // Overwrites the delta of every parameter.
+    virtual void param_delta(Ctx&, const MomentsDelta& /*dout*/, const Saved&) {
+    }
+
+    virtual std::vector<Param*> params() { return {}; }
+};
+
+}  // namespace stealth

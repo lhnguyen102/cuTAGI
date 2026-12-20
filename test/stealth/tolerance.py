@@ -4,6 +4,8 @@ import numpy as np
 
 RTOL = 1e-5
 MU_ATOL_PER_SQRT_K = 1e-6
+# Design sec 9: params of a full net after one train step vs legacy.
+V3_RTOL = 1e-4
 
 
 def _assert_within(new, ref, tol, name):
@@ -38,13 +40,32 @@ def assert_mu_close(new, ref, K, abs_a_abs_b_row):
     meaningful where the sum over K cancels to ~0.
     """
     ref64 = np.asarray(ref, dtype=np.float64)
-    atol = MU_ATOL_PER_SQRT_K * np.sqrt(K) * np.asarray(abs_a_abs_b_row)
+    atol = mu_atol(K, abs_a_abs_b_row)
     _assert_within(new, ref64, RTOL * np.abs(ref64) + atol, "mu")
+
+
+def mu_atol(K, abs_a_abs_b_row):
+    return MU_ATOL_PER_SQRT_K * np.sqrt(K) * np.asarray(abs_a_abs_b_row)
 
 
 def assert_var_close(new, ref, rtol=RTOL):
     ref64 = np.asarray(ref, dtype=np.float64)
     _assert_within(new, ref64, rtol * np.abs(ref64), "var")
+
+
+def assert_step_close(before, new, ref, delta_mu_atol):
+    """A parameter after a step: within the gate of the delta that was added.
+
+    before, new, ref: (mu, var). delta_mu_atol: the D2 atol of the mean delta.
+    The rtol applies to both terms of the sum, so a variance that the step
+    brings near zero is not compared to a relative gate of itself.
+    """
+    for name, i, atol in [("mu", 0, delta_mu_atol), ("var", 1, 0.0)]:
+        before64 = np.asarray(before[i], dtype=np.float64)
+        ref64 = np.asarray(ref[i], dtype=np.float64)
+        added = np.abs(ref64 - before64)
+        tol = RTOL * (np.abs(before64) + added) + atol
+        _assert_within(new[i], ref64, tol, name)
 
 
 def assert_bit_equal(a, b):

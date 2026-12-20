@@ -3,7 +3,7 @@
 design: sec 2 (own Jacobian), 1 (scope) · depends: pr03 · branch: cute/pr04
 
 ## Changes from earlier PRs
-none
+- C11: Saved holds a view of the input, no copy. add jcb to Saved as memory it owns
 
 ## Objective
 the 5 elementwise activations work under the new rule (each layer applies its own jcb), and a

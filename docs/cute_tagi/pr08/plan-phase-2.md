@@ -3,7 +3,7 @@
 design: sec 1, 5.5 (D12) · depends: pr08.1 · branch: cute/pr08
 
 ## Changes from earlier PRs
-none
+- C15: Embedding returns the batch B from update_batch_size (legacy: block_size), not B*T
 
 ## Objective
 token embeddings and positional encoding match legacy, with a deterministic embedding backward.

@@ -89,4 +89,18 @@ void moment_gemm_bwd_par(MomentsView a, MomentsDeltaView dz, MomentsView b,
     });
 }
 
+void moment_gemm_bwd_bias(MomentsDeltaView dz, const float* bias_var,
+                          const MomentsDelta& dbias) {
+    parallel_for_each(1, dz.layout.cols, [&](int, int n) {
+        float sum_dmu = 0.0f;
+        float sum_dvar = 0.0f;
+        for (int m = 0; m < dz.layout.rows; m++) {
+            sum_dmu += dz.dmu[dz.layout(m, n)];
+            sum_dvar += dz.dvar[dz.layout(m, n)];
+        }
+        dbias.dmu[n] = bias_var[n] * sum_dmu;
+        dbias.dvar[n] = bias_var[n] * bias_var[n] * sum_dvar;
+    });
+}
+
 }  // namespace stealth::kern::cpu

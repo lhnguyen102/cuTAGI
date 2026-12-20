@@ -1,0 +1,100 @@
+#pragma once
+
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "stealth/buffer.h"
+#include "stealth/layer.h"
+#include "stealth/stream.h"
+#include "stealth/update.h"
+#include "stealth/workspace.h"
+
+namespace stealth {
+
+// A row-major tensor in host memory.
+struct HostTensor {
+    Shape shape;
+    std::vector<float> values;
+};
+
+// Parameter tensors in layer order, named as torch.nn.Sequential names them
+// plus ".mu" or ".var": "0.weight.mu".
+using StateDict = std::vector<std::pair<std::string, HostTensor>>;
+
+// A chain of layers: the output of each is the input of the next. The tensors
+// passed in are in host memory, the returned ones where the net runs.
+class Net {
+   public:
+    explicit Net(std::vector<std::shared_ptr<Layer>> layers);
+
+    // Moves the parameters. Their deltas restart at zero, and the next call
+    // must be forward. A new net runs on the CPU.
+    void to(kern::Provider provider);
+
+    // A null var_x means zero variance.
+    const MomentsBuffer& forward(const float* mu_x, const float* var_x,
+                                 const Shape& shape);
+
+    // The delta of the last output, in the shape of that output.
+    void set_delta_z(const float* dmu_z, const float* dvar_z,
+                     const Shape& shape);
+
+    // Computes the delta of every parameter, and input_delta() if
+    // input_state_update is set.
+    void backward();
+
+    const MomentsBuffer& input_delta() const;
+
+    // Adds the deltas of the last backward pass to the parameters.
+    void step();
+
+    // Clips each delta of step to sqrt(var) / cap_factor. 0 restores the
+    // default, update::default_cap_factor of each layer's batch size.
+    void set_cap_factor(float cap_factor);
+
+    // update::VarDecay on the weights of every layer but the readout, the last
+    // layer with parameters. Keeps the number of steps decayed so far.
+    void set_var_decay(float tau, float min_gain);
+
+    StateDict state_dict() const;
+
+    // Throws std::invalid_argument, and changes no parameter, if a name is
+    // missing or unexpected or a shape differs from the parameter's. The next
+    // step needs a new backward.
+    void load_state_dict(const StateDict& state_dict);
+
+    bool input_state_update = false;
+
+   private:
+    struct DestroyStream {
+        void operator()(Stream stream) const;
+    };
+
+    // Throws if another net that shares a layer has moved its parameters.
+    void require_params_here() const;
+    Ctx ctx();
+    size_t readout_index() const;
+    // "<layer index>.<param name>" -> parameter.
+    std::vector<std::pair<std::string, Param*>> named_params() const;
+
+    std::vector<std::shared_ptr<Layer>> layers_;
+    kern::Provider provider_ = kern::Provider::kCpu;
+    std::unique_ptr<CUstream_st, DestroyStream> stream_;
+    Workspace workspace_;
+    // moments_[i] is the input of layer i, the last one the output of the net.
+    std::vector<MomentsBuffer> moments_;
+    std::vector<MomentsBuffer> deltas_;
+    std::vector<Saved> saved_;
+    // What the next calls may use: a forward pass, a delta of its output,
+    // parameter deltas not yet stepped.
+    bool has_output_ = false;
+    bool has_delta_z_ = false;
+    bool has_input_delta_ = false;
+    bool has_param_delta_ = false;
+    float cap_factor_ = 0.0f;
+    update::VarDecay var_decay_;
+};
+
+}  // namespace stealth
