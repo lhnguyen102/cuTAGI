@@ -45,9 +45,10 @@ struct MomentsDeltaView {
     MatrixLayout layout;
 };
 
+// All dimensions but the last are batch dimensions.
 inline MatrixLayout row_major(const Shape& shape) {
-    const int rows = shape.dims[0];
-    const int cols = shape.dims[1];
+    const int cols = shape.dims[shape.rank - 1];
+    const int rows = static_cast<int>(shape.size() / cols);
     return {rows, cols, static_cast<size_t>(cols), 1};
 }
 

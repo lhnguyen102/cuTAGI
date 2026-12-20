@@ -160,6 +160,11 @@ kern::Cfg Tuner::pick(
     return cfg;
 }
 
+Tuner& process_tuner() {
+    static Tuner tuner;
+    return tuner;
+}
+
 std::filesystem::path Tuner::cache_file(int sm) const {
     return cache_dir_ / ("sm" + std::to_string(sm) + ".json");
 }

@@ -3,7 +3,8 @@
 design: sec 9 (V4), 5.8 · depends: pr11.1 · branch: cute/pr11
 
 ## Changes from earlier PRs
-none
+- C13: net.input_delta() and input_state_update exist since pr03.1; only the shim property and
+  the chained use are left
 
 ## Objective
 the encoder-decoder example trains on stealth with two nets chained as legacy does, and
@@ -11,8 +12,8 @@ reaches the legacy reconstruction error.
 
 ## Scope
 in:
-- net.input_delta() -> MomentsDelta at the net input (legacy: input_state_update +
-  input_delta_z_buffer); feeds encoder.set_delta_z(...) as in examples/autoencoder.py
+- net.input_delta() (C13; legacy: input_state_update + input_delta_z_buffer) feeds
+  encoder.set_delta_z(...) as in examples/autoencoder.py
 - OutputUpdater shim and the legacy buffer properties used by the example
   (output_z_buffer, input_delta_z_buffer) map to these calls
 - V4 script: copy of examples/autoencoder.py with pytagi.stealth (MNIST, 2 epochs, batch 20)
@@ -20,11 +21,8 @@ out: a one-Module encoder-decoder (works after pr06; not needed for parity)
 
 ## Files
 ```
-stealth/src/net.cpp                            + input_delta
-stealth/bindings/net.cpp                       + input_delta
 pytagi/stealth/
-├── sequential.py                              + input_delta, input_state_update,
-│                                                input_delta_z_buffer (shim property)
+├── sequential.py                              + input_delta_z_buffer (shim property)
 └── output_updater.py                          + buffer-argument path used by autoencoder
 test/stealth/nets/
 ├── test_chained_nets.py                       NEW  decoder input delta -> encoder

@@ -56,4 +56,7 @@ class Tuner {
     std::map<int, CfgNameByKey> picks_by_sm_;
 };
 
+// The tuner all nets share: two tuners would overwrite each other's cache file.
+Tuner& process_tuner();
+
 }  // namespace stealth::tune

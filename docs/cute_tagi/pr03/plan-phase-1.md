@@ -4,7 +4,7 @@ design: sec 2, 5.5, 5.8, D12, D21 · depends: pr02 · branch: cute/pr03
 
 ## Changes from earlier PRs
 - C6: kern:: has no Stream argument yet. add it to moment_gemm.h and provider.h with Ctx
-- C7: Workspace exists (stealth/workspace.h); Ctx.ws refers to it. Linear gets its Cfg from
+- C7: Workspace exists (stealth/workspace.h); Ctx.workspace refers to it. Linear gets its Cfg from
   tune::pick_moment_gemm_* (CUDA only), then passes Cfg + Workspace to kern::. Stream must also
   reach cublas_ref.cu (cublasSetStream) and tune/moment_gemm.cpp (timed runs)
 
@@ -14,13 +14,16 @@ output delta, and gets the same mu, var and deltas as legacy Linear.
 
 ## Scope
 in:
-- `layer.h`: Layer (out_shape, forward, backward, param_delta, params, set_option,
-  diagnostics), Ctx, Saved, Params; Stream argument on kern::moment_gemm_* (C6)
-- `layers/linear`: forward = moment_gemm_fwd + bias; backward = bwd_in; param_delta = bwd_par;
-  weight [out, in], bias [out] (D12)
+- `layer.h`: Layer (out_shape, forward, backward, param_delta, params), Ctx, Saved, Param;
+  set_option, diagnostics, Ctx.train wait for their first caller (C10);
+  Stream argument on kern::moment_gemm_* (C6)
+- `buffer.h`: Buffer, MomentsBuffer = owned host or device memory (C11)
+- `param_init`: manual_seed, He / Xavier init, bit-equal to legacy for the same seed (C12)
+- `layers/linear`: forward = moment_gemm_fwd + bias; backward = bwd_in; param_delta = bwd_par +
+  bwd_bias (C12); weight [out, in], bias [out] (D12); input [..., in], as legacy
 - `net.h` Net as a plain chain (layers in order; no Tracer, no fan-out yet):
-  forward, set_delta_z (raw output delta), backward
-- Python: `pytagi.stealth.{Sequential, Linear, Moments}`; `net(mu_x, var_x=None) -> Moments`;
+  forward, set_delta_z (raw output delta), backward, input_delta (C13)
+- Python: `pytagi.stealth.{Sequential, Linear, Moments, MomentsDelta}`; `net(mu_x, var_x=None) -> Moments`;
   m.mu / m.var as numpy (DLPack later)
 - `test/stealth/legacy_map.py`: copy legacy Linear params -> stealth ([out,in], no change)
 - `test/stealth/ref64/linear.py`
@@ -30,15 +33,18 @@ out: step / update (phase 2), activations (pr04), observe (pr05)
 ```
 stealth/
 ├── include/stealth/
-│   ├── layer.h                      NEW  Layer, Ctx, Saved, Params
+│   ├── buffer.h  stream.h  param_init.h  NEW
+│   ├── layer.h                      NEW  Layer, Ctx, Saved, Param
 │   ├── net.h                        NEW  chain Net
-│   ├── kern/{moment_gemm,provider}.h  + Stream
+│   ├── kern/{moment_gemm,provider}.h  + Stream, moment_gemm_bwd_bias
+│   ├── tune/{moment_gemm,tuner}.h   + Stream, process_tuner
 │   └── layers/linear.h              NEW
 ├── src/
-│   ├── net.cpp                      NEW
-│   ├── kern/cuda/moment_gemm.cu     + Stream
+│   ├── net.cpp  buffer.cpp  param_init.cpp  NEW
+│   ├── kern/cpu/moment_gemm.cpp     + moment_gemm_bwd_bias
+│   ├── kern/cuda/{moment_gemm,cublas_ref}.cu  + Stream, moment_gemm_bwd_bias
 │   └── layers/linear.cpp            NEW
-└── bindings/net.cpp  linear.cpp     NEW
+└── bindings/net.cpp  linear.cpp  numpy_arrays.h  NEW
 pytagi/stealth/
 ├── __init__.py                      + exports
 ├── moments.py                       NEW
@@ -46,8 +52,11 @@ pytagi/stealth/
 └── linear.py                        NEW
 test/stealth/
 ├── legacy_map.py                    NEW  Linear
+├── operands.py                      NEW  inputs + gates shared with kern/test_moment_gemm.py
 ├── ref64/linear.py                  NEW
-└── layers/test_linear.py            NEW
+├── layers/test_linear.py            NEW
+└── nets/test_sequential.py          NEW  chain, batch change, device moves, call order
+docs/cute_tagi/pr03/results.md       NEW
 ```
 
 ## Seams to test at
@@ -56,7 +65,8 @@ test/stealth/
   with `input_state_update = True`
 
 ## Expected results
-- 3-way (stealth, legacy, ref64) within D2 on Linear(784,100), (100,10), (7,3), batch 1 and 64:
+- 3-way (stealth, legacy, ref64) within D2 on Linear(784,100), (100,10), (7,3), (129,65), batch 1
+  and 64, with and without bias:
   fwd mu, var; input delta dmu, dvar; dparam (dmu_w, dvar_w, dmu_b, dvar_b)
 - cpu == cuda within D2
 

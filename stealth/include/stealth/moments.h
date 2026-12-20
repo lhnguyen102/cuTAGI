@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 
 namespace stealth {
@@ -16,6 +17,10 @@ struct Shape {
         return n;
     }
 };
+
+inline bool operator==(const Shape& a, const Shape& b) {
+    return a.rank == b.rank && std::equal(a.dims, a.dims + a.rank, b.dims);
+}
 
 struct Moments {
     float* mu;

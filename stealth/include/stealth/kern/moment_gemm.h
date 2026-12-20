@@ -1,6 +1,7 @@
 #pragma once
 
 #include "stealth/moments_view.h"
+#include "stealth/stream.h"
 #include "stealth/workspace.h"
 
 // Z = A B with independent Gaussian A (M, K) and B (K, N).
@@ -41,21 +42,29 @@ void moment_gemm_bwd_in(MomentsDeltaView dz, MomentsView b,
 void moment_gemm_bwd_par(MomentsView a, MomentsDeltaView dz, MomentsView b,
                          MomentsDeltaView db);
 
+// Delta of the bias of GemmEpi, which is a B whose A is 1 with zero variance:
+// dmu = bias_var * (sum over rows of dmu_z), dvar = bias_var^2 * (... dvar_z).
+void moment_gemm_bwd_bias(MomentsDeltaView dz, const float* bias_var,
+                          const MomentsDelta& dbias);
+
 }  // namespace cpu
 
-// Same contracts as cpu::, on device pointers and the default stream. The call
-// returns before the kernel finishes. cfg is one of tune::kMomentGemmCfgs.
+// Same contracts as cpu::, on device pointers. The call returns before the
+// kernel finishes. cfg is one of tune::kMomentGemmCfgs.
 namespace cuda {
 
 void moment_gemm_fwd(MomentsView a, MomentsView b, MomentsView z, GemmEpi epi,
-                     const Cfg& cfg, Workspace& workspace);
+                     const Cfg& cfg, Workspace& workspace, Stream stream);
 
 void moment_gemm_bwd_in(MomentsDeltaView dz, MomentsView b, MomentsDeltaView da,
-                        const Cfg& cfg, Workspace& workspace);
+                        const Cfg& cfg, Workspace& workspace, Stream stream);
 
 void moment_gemm_bwd_par(MomentsView a, MomentsDeltaView dz, MomentsView b,
                          MomentsDeltaView db, const Cfg& cfg,
-                         Workspace& workspace);
+                         Workspace& workspace, Stream stream);
+
+void moment_gemm_bwd_bias(MomentsDeltaView dz, const float* bias_var,
+                          const MomentsDelta& dbias, Stream stream);
 
 }  // namespace cuda
 }  // namespace stealth::kern

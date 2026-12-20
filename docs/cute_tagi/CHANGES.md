@@ -24,6 +24,42 @@ edited: files changed (design sections, phase files)
 
 ## Entries
 
+### C13  2026-12-20  found in pr03.1  ->  affects pr11 (phase 2), pr13 (phase 1)
+what:   net.input_delta() and net.input_state_update exist since pr03.1 (planned in pr11.2).
+        Python names follow stealth, not legacy: Moments(mu, var) and MomentsDelta(dmu, dvar)
+        come back in the shape of the tensor, layer.bias is Moments | None (legacy: bool)
+why:    V1 compares the input delta of a single layer; without the flag, backward skips the
+        input delta of the first layer, as legacy
+edited: 2026-12-13_design.md sec 5.8; pr11/plan-phase-2.md, pr13/plan-phase-1.md
+
+### C12  2026-12-20  found in pr03.1  ->  affects pr07 (phase 1), pr10 (phase 1), pr11 (phase 1), pr13 (phase 1)
+what:   two pieces no phase file listed.
+        param_init.h: manual_seed, init_scale (He, Xavier), gaussian_init; constructor args
+        gain_weight, gain_bias, init_method as legacy. same seed -> Linear bit-equal to legacy
+        kern::moment_gemm_bwd_bias: bias delta = var_b * sum over rows of dz
+why:    a net must be usable without loading parameters, and V4 compares runs of the same seed.
+        bwd_par covers the bias only with a (M, 1) matrix of ones as A
+edited: 2026-12-13_design.md sec 5.2, 5.5; pr07/plan-phase-1.md, pr10/plan-phase-1.md,
+        pr11/plan-phase-1.md, pr13/plan-phase-1.md
+
+### C11  2026-12-20  found in pr03.1  ->  affects pr04 (phase 1), pr06 (phase 1)
+what:   Saved points to the layer input, it does not copy it: whoever owns the edge keeps it
+        unchanged until backward. memory is owned by Buffer / MomentsBuffer (buffer.h). a Net
+        owns one CUDA stream and one Workspace; all nets share tune::process_tuner()
+why:    a copy of mu_a per Linear costs memory and a pass over it. two Tuners would each write
+        the cache file from their own picks and drop the picks of the other
+edited: 2026-12-13_design.md sec 5.3, 5.5; pr04/plan-phase-1.md, pr06/plan-phase-1.md
+
+### C10  2026-12-20  found in pr03.1  ->  affects pr03 (phase 2), pr07 (phase 2), pr09 (phase 1)
+what:   Layer starts without set_option, diagnostics and Ctx.train; each is added by the first
+        phase that calls it: train pr07.2, diagnostics pr09.1, set_option when a net setter has to
+        reach a layer. Param = {name, value, delta}, so no separate ParamDeltas.
+        C++17 has no std::span: the interface takes const std::vector<T>&
+why:    no layer before those phases has an option, a diagnostic or a train/eval difference, so
+        the types Value and Diag would be guesses. every reader of a delta also needs its value
+edited: 2026-12-13_design.md sec 4, 5.5, 5.9; pr03/plan-phase-{1,2}.md, pr07/plan-phase-2.md,
+        pr09/plan-phase-1.md
+
 ### C9  2026-12-19  found in pr02.3  ->  affects design only
 what:   the tuner times each candidate 10 times, not 3 (1 warmup kept)
 why:    the desktop shares the GPU. with 3 runs a B2 run picked and cached a Cfg 1.6x slower than

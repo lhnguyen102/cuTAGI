@@ -3,7 +3,9 @@
 design: sec 10 (cutover 1), D9 · depends: pr10, pr11, pr12 · branch: cute/pr13
 
 ## Changes from earlier PRs
-none
+- C12: pytagi.manual_seed must also seed stealth (cutagi_stealth.manual_seed)
+- C13: layer.bias is Moments | None in stealth, a bool in legacy; Moments does not unpack as
+  `mu, var = net(x)`
 
 ## Objective
 existing user code `from pytagi.nn import ...` runs on stealth for every ported layer, and the

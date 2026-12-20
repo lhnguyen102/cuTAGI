@@ -3,14 +3,14 @@
 design: sec 5.9, 5.5 (D12 keys), 9 (T2, T3) · depends: pr03.1 · branch: cute/pr03
 
 ## Changes from earlier PRs
-none
+- C10: Param = {name, value, delta}: step takes a Param, there is no ParamDeltas
 
 ## Objective
 `net.step()` updates Linear params as legacy does, and params save/load with PyTorch keys.
 
 ## Scope
 in:
-- `update.h`: step(Ctx, Params, ParamDeltas, Cfg, is_readout): mu += dmu, var += dvar with
+- `update.h`: step(Ctx, Param, Cfg, is_readout): mu += dmu, var += dvar with
   cap_factor, var_decay(tau, min_gain) skipping the readout (legacy sequential.cpp)
 - Net.step, net.set_cap_factor, net.set_var_decay(tau, min_gain)
 - state_dict / load_state_dict: keys `<path>.weight.mu`, `.weight.var`, `.bias.mu`, `.bias.var`

@@ -3,7 +3,8 @@
 design: sec 3, 5.6, D1, D20 · depends: pr05 · branch: cute/pr06
 
 ## Changes from earlier PRs
-none
+- C11: Saved points to the input edge, so liveness keeps an edge that a Saved points to until that
+  node has run backward (Linear reads mu_a only). edges are MomentsBuffer, owned by Net
 
 ## Objective
 Net runs from a recorded Tape and a cached Plan instead of a hard-coded chain, with no change in

@@ -19,9 +19,9 @@ void check_cublas(cublasStatus_t status, const char* caller) {
     }
 }
 
-// One handle per device, never destroyed: cuBLAS teardown after the CUDA
-// runtime has shut down is undefined.
-cublasHandle_t cublas_handle() {
+// One handle per device, set to run on `stream`. Never destroyed: cuBLAS
+// teardown after the CUDA runtime has shut down is undefined.
+cublasHandle_t cublas_handle(Stream stream) {
     static std::vector<cublasHandle_t> handles;
     int device = 0;
     check_cuda(cudaGetDevice(&device), "cublas_handle");
@@ -31,6 +31,7 @@ cublasHandle_t cublas_handle() {
     if (handles[device] == nullptr) {
         check_cublas(cublasCreate(&handles[device]), "cublasCreate");
     }
+    check_cublas(cublasSetStream(handles[device], stream), "cublasSetStream");
     return handles[device];
 }
 
@@ -59,10 +60,10 @@ Operand operand(const float* data, const MatrixLayout& x, bool transpose) {
 // out = left right^T + beta out
 void gemm(const float* left, const MatrixLayout& left_layout,
           const float* right, const MatrixLayout& right_layout, float beta,
-          float* out, const MatrixLayout& out_layout) {
+          float* out, const MatrixLayout& out_layout, Stream stream) {
     if (out_layout.col_stride != 1 && out_layout.row_stride == 1) {
         gemm(right, right_layout, left, left_layout, beta, out,
-             transposed(out_layout));
+             transposed(out_layout), stream);
         return;
     }
     // A row-major out is the column-major out^T = right left^T.
@@ -70,7 +71,7 @@ void gemm(const float* left, const MatrixLayout& left_layout,
     const Operand second = operand(left, left_layout, true);
     const int line_stride = operand(out, out_layout, true).line_stride;
     const float alpha = 1.0f;
-    check_cublas(cublasSgemm(cublas_handle(), first.op, second.op,
+    check_cublas(cublasSgemm(cublas_handle(stream), first.op, second.op,
                              out_layout.cols, out_layout.rows, left_layout.cols,
                              &alpha, first.data, first.line_stride, second.data,
                              second.line_stride, &beta, out, line_stride),
@@ -87,33 +88,36 @@ __global__ void square_kernel(MomentsView x, float* out,
 }
 
 // out = x.mu^2 + x.var
-void square(const MomentsView& x, float* out, const MatrixLayout& out_layout) {
-    square_kernel<<<elementwise_blocks(out_layout), kElementwiseThreads>>>(
-        x, out, out_layout);
+void square(const MomentsView& x, float* out, const MatrixLayout& out_layout,
+            Stream stream) {
+    square_kernel<<<elementwise_blocks(out_layout), kElementwiseThreads, 0,
+                    stream>>>(x, out, out_layout);
     check_cuda(cudaGetLastError(), "contract_cublas: square");
 }
 
 }  // namespace
 
 void contract_cublas(const MomentsView& left, const MomentsView& right,
-                     const MomentsView& out, Workspace& workspace) {
+                     const MomentsView& out, Workspace& workspace,
+                     Stream stream) {
     const MatrixLayout left_dense = dense_like(left.layout);
     const MatrixLayout right_dense = dense_like(right.layout);
     float* left_square =
         workspace.reserve(left_dense.size() + right_dense.size());
     float* right_square = left_square + left_dense.size();
 
-    gemm(left.mu, left.layout, right.mu, right.layout, 0.0f, out.mu,
-         out.layout);
+    gemm(left.mu, left.layout, right.mu, right.layout, 0.0f, out.mu, out.layout,
+         stream);
     if (left.var != nullptr) {
-        square({right.mu, nullptr, right.layout}, right_square, right_dense);
+        square({right.mu, nullptr, right.layout}, right_square, right_dense,
+               stream);
         gemm(left.var, left.layout, right_square, right_dense, 0.0f, out.var,
-             out.layout);
+             out.layout, stream);
     }
     if (right.var != nullptr) {
-        square(left, left_square, left_dense);
+        square(left, left_square, left_dense, stream);
         gemm(left_square, left_dense, right.var, right.layout,
-             left.var != nullptr ? 1.0f : 0.0f, out.var, out.layout);
+             left.var != nullptr ? 1.0f : 0.0f, out.var, out.layout, stream);
     }
 }
 

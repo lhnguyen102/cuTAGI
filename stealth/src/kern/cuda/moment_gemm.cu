@@ -20,6 +20,10 @@ namespace {
 
 constexpr int kStages = 2;
 
+__host__ __device__ MatrixLayout row_vector(int size) {
+    return {1, size, static_cast<size_t>(size), 1};
+}
+
 using Mma = decltype(cute::make_tiled_mma(
     cute::UniversalFMA<float, float, float>{},
     cute::Layout<cute::Shape<cute::_16, cute::_16, cute::_1>>{}));
@@ -104,8 +108,10 @@ __global__ __launch_bounds__(kNumThreads) void moment_gemm_kernel(
     MomentsView left, MomentsView right, MomentsView out, Op op) {
     using namespace cute;
 
+    // tiles in shared memory, kStages slots each
     __shared__ MomentsTile<TileRows, TileDepth> left_tile;
     __shared__ MomentsTile<TileCols, TileDepth> right_tile;
+    // output tile of this block
     const int row_tile = blockIdx.x;
     const int col_tile = blockIdx.y;
     const FactorLoader<TileRows, TileDepth, typename Op::LeftWarpLayout,
@@ -115,6 +121,7 @@ __global__ __launch_bounds__(kNumThreads) void moment_gemm_kernel(
                        Op::kRightHasVar>
         right_loader{right, right_tile, col_tile};
 
+    // elements of this thread in each tile
     const Mma mma;
     const auto thread_mma = mma.get_slice(threadIdx.x);
     const auto left_fragment = [&](float* smem) {
@@ -135,6 +142,7 @@ __global__ __launch_bounds__(kNumThreads) void moment_gemm_kernel(
             local_tile(matrix, make_shape(TileRows{}, TileCols{}),
                        make_coord(row_tile, col_tile)));
     };
+    // part of sum, output of this thread
     const int part = blockIdx.z;
     const int num_parts = gridDim.z;
     const size_t part_offset = part * out.layout.size();
@@ -145,14 +153,17 @@ __global__ __launch_bounds__(kNumThreads) void moment_gemm_kernel(
         out_fragment(matrix_tensor(out.var + part_offset, out.layout));
     Tensor out_coord = out_fragment(make_identity_tensor(out_shape));
 
+    // sums in registers
     Tensor sum_mu = mma.make_fragment_C(gmem_mu);
     Tensor sum_var = mma.make_fragment_C(gmem_var);
     clear(sum_mu);
     clear(sum_var);
 
+    // depth tiles of this part
     const int num_depth_tiles = ceil_div(left.layout.cols, TileDepth{});
     const int first_tile = num_depth_tiles * part / num_parts;
     const int end_tile = num_depth_tiles * (part + 1) / num_parts;
+    // start load, do not wait
     const auto load_tile = [&](int depth_index) {
         if (depth_index < end_tile) {
             left_loader.load(depth_index, depth_index % kStages);
@@ -172,6 +183,7 @@ __global__ __launch_bounds__(kNumThreads) void moment_gemm_kernel(
         __syncthreads();
         load_tile(i + kStages - 1);
 
+        // add tile i to sums
         const int stage = i % kStages;
         CUTE_UNROLL
         for (int k = 0; k < TileDepth{}; k++) {
@@ -179,6 +191,7 @@ __global__ __launch_bounds__(kNumThreads) void moment_gemm_kernel(
             Tensor right_mu = make_fragment_like(smem_right_mu(_, _, k, stage));
             copy(smem_left_mu(_, _, k, stage), left_mu);
             copy(smem_right_mu(_, _, k, stage), right_mu);
+            // mu += left.mu * right.mu
             gemm(mma, left_mu, right_mu, sum_mu);
 
             Tensor right_second_moment = make_fragment_like(right_mu);
@@ -190,16 +203,19 @@ __global__ __launch_bounds__(kNumThreads) void moment_gemm_kernel(
                           plus{});
                 Tensor left_mu_squared = make_fragment_like(left_mu);
                 transform(left_mu, left_mu_squared, square);
+                // var += left.mu^2 * right.var
                 gemm(mma, left_mu_squared, right_var, sum_var);
             }
             if constexpr (Op::kLeftHasVar) {
                 Tensor left_var = make_fragment_like(left_mu);
                 copy(smem_left_var(_, _, k, stage), left_var);
+                // var += left.var * (right.mu^2 + right.var)
                 gemm(mma, left_var, right_second_moment, sum_var);
             }
         }
     }
 
+    // finish and write, skip elements past matrix edge
     CUTE_UNROLL
     for (int i = 0; i < size(sum_mu); i++) {
         const auto coord = out_coord(i);
@@ -231,6 +247,20 @@ __global__ void finish_parts_kernel(MomentsView parts, int num_parts,
         const size_t i = out.layout(row, col);
         out.mu[i] = mu;
         out.var[i] = var;
+    });
+}
+
+__global__ void bwd_bias_kernel(MomentsDeltaView dz, const float* bias_var,
+                                MomentsDelta dbias) {
+    for_each_element(row_vector(dz.layout.cols), [&](int, int n) {
+        float sum_dmu = 0.0f;
+        float sum_dvar = 0.0f;
+        for (int m = 0; m < dz.layout.rows; m++) {
+            sum_dmu += dz.dmu[dz.layout(m, n)];
+            sum_dvar += dz.dvar[dz.layout(m, n)];
+        }
+        dbias.dmu[n] = bias_var[n] * sum_dmu;
+        dbias.dvar[n] = bias_var[n] * bias_var[n] * sum_dvar;
     });
 }
 
@@ -278,27 +308,27 @@ struct BackwardParam {
 
 template <class Op>
 void finish_parts(MomentsView parts, int num_parts, MomentsView out, Op op,
-                  const char* caller) {
-    finish_parts_kernel<<<elementwise_blocks(out.layout),
-                          kElementwiseThreads>>>(parts, num_parts, out, op);
+                  Stream stream, const char* caller) {
+    finish_parts_kernel<<<elementwise_blocks(out.layout), kElementwiseThreads,
+                          0, stream>>>(parts, num_parts, out, op);
     check_cuda(cudaGetLastError(), caller);
 }
 
 template <int kTileRows, int kTileCols, int kTileDepth, class Op>
 void launch_tile(MomentsView left, MomentsView right, MomentsView out,
-                 int num_parts, Op op, const char* caller) {
+                 int num_parts, Op op, Stream stream, const char* caller) {
     const dim3 grid(cute::ceil_div(out.layout.rows, kTileRows),
                     cute::ceil_div(out.layout.cols, kTileCols), num_parts);
     moment_gemm_kernel<cute::Int<kTileRows>, cute::Int<kTileCols>,
                        cute::Int<kTileDepth>>
-        <<<grid, kNumThreads>>>(left, right, out, op);
+        <<<grid, kNumThreads, 0, stream>>>(left, right, out, op);
     check_cuda(cudaGetLastError(), caller);
 }
 
 // Launches the kernel compiled for cfg's tile, one per tile in the registry.
 template <class Op, size_t... kIndex>
 void launch_cute(const Cfg& cfg, MomentsView left, MomentsView right,
-                 MomentsView out, Op op, const char* caller,
+                 MomentsView out, Op op, Stream stream, const char* caller,
                  std::index_sequence<kIndex...>) {
     const auto try_launch = [&](auto index) {
         constexpr Cfg kCfg = tune::kMomentGemmCfgs[decltype(index)::value];
@@ -310,7 +340,7 @@ void launch_cute(const Cfg& cfg, MomentsView left, MomentsView right,
                                  cfg.tile_depth == kCfg.tile_depth;
             if (matches) {
                 launch_tile<kCfg.tile_rows, kCfg.tile_cols, kCfg.tile_depth>(
-                    left, right, out, cfg.split_k, op, caller);
+                    left, right, out, cfg.split_k, op, stream, caller);
             }
             return matches;
         }
@@ -325,27 +355,28 @@ void launch_cute(const Cfg& cfg, MomentsView left, MomentsView right,
 // left: (rows, depth), right: (cols, depth), out: (rows, cols).
 template <class Op>
 void launch(MomentsView left, MomentsView right, MomentsView out, Op op,
-            const Cfg& cfg, Workspace& workspace, const char* caller) {
+            const Cfg& cfg, Workspace& workspace, Stream stream,
+            const char* caller) {
     if (cfg.use_cublas) {
         left.var = Op::kLeftHasVar ? left.var : nullptr;
         right.var = Op::kRightHasVar ? right.var : nullptr;
-        contract_cublas(left, right, out, workspace);
+        contract_cublas(left, right, out, workspace, stream);
         if (op.changes_sum()) {
-            finish_parts(out, 1, out, op, caller);
+            finish_parts(out, 1, out, op, stream, caller);
         }
         return;
     }
     const std::make_index_sequence<std::size(tune::kMomentGemmCfgs)> indices;
     if (cfg.split_k == 1) {
-        launch_cute(cfg, left, right, out, op, caller, indices);
+        launch_cute(cfg, left, right, out, op, stream, caller, indices);
         return;
     }
     const size_t parts_size = out.layout.size() * cfg.split_k;
     float* parts_mu = workspace.reserve(2 * parts_size);
     const MomentsView parts{parts_mu, parts_mu + parts_size,
                             dense_like(out.layout)};
-    launch_cute(cfg, left, right, parts, op, caller, indices);
-    finish_parts(parts, cfg.split_k, out, op, caller);
+    launch_cute(cfg, left, right, parts, op, stream, caller, indices);
+    finish_parts(parts, cfg.split_k, out, op, stream, caller);
 }
 
 MomentsView transposed(const MomentsView& x) {
@@ -359,23 +390,31 @@ MomentsView as_moments(const MomentsDeltaView& x) {
 }  // namespace
 
 void moment_gemm_fwd(MomentsView a, MomentsView b, MomentsView z, GemmEpi epi,
-                     const Cfg& cfg, Workspace& workspace) {
-    launch(a, transposed(b), z, Forward{epi}, cfg, workspace,
+                     const Cfg& cfg, Workspace& workspace, Stream stream) {
+    launch(a, transposed(b), z, Forward{epi}, cfg, workspace, stream,
            "moment_gemm_fwd");
 }
 
 void moment_gemm_bwd_in(MomentsDeltaView dz, MomentsView b, MomentsDeltaView da,
-                        const Cfg& cfg, Workspace& workspace) {
+                        const Cfg& cfg, Workspace& workspace, Stream stream) {
     launch(as_moments(dz), b, as_moments(da), BackwardInput{}, cfg, workspace,
-           "moment_gemm_bwd_in");
+           stream, "moment_gemm_bwd_in");
 }
 
 void moment_gemm_bwd_par(MomentsView a, MomentsDeltaView dz, MomentsView b,
                          MomentsDeltaView db, const Cfg& cfg,
-                         Workspace& workspace) {
+                         Workspace& workspace, Stream stream) {
     launch(transposed(a), transposed(as_moments(dz)), as_moments(db),
-           BackwardParam{b.var, b.layout}, cfg, workspace,
+           BackwardParam{b.var, b.layout}, cfg, workspace, stream,
            "moment_gemm_bwd_par");
+}
+
+void moment_gemm_bwd_bias(MomentsDeltaView dz, const float* bias_var,
+                          const MomentsDelta& dbias, Stream stream) {
+    const int blocks = elementwise_blocks(row_vector(dz.layout.cols));
+    bwd_bias_kernel<<<blocks, kElementwiseThreads, 0, stream>>>(dz, bias_var,
+                                                                dbias);
+    check_cuda(cudaGetLastError(), "moment_gemm_bwd_bias");
 }
 
 }  // namespace stealth::kern::cuda

@@ -3,7 +3,8 @@
 design: sec 5.2 (Conv2d), 5.5 (D12 layout) · depends: pr06 · branch: cute/pr07
 
 ## Changes from earlier PRs
-none
+- C12: init via param_init.h (fan_in = C_in*kH*kW, fan_out = C_out*kH*kW, as legacy); the bias
+  delta kernel is kern::moment_gemm_bwd_bias, on the (N*L, C_out) view
 
 ## Objective
 Conv2d runs as im2col + MomentGemm with the PyTorch weight layout and matches legacy Conv2d.

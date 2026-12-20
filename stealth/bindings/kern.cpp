@@ -1,17 +1,17 @@
 // cutagi_stealth._kern: access to the kern:: interface, for tests and
 // benchmarks.
-#include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
 #include <chrono>
-#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "numpy_arrays.h"
+#include "stealth/buffer.h"
 #include "stealth/cuda_check.h"
 #include "stealth/kern/provider.h"
 #include "stealth/tune/moment_gemm.h"
@@ -22,7 +22,7 @@ namespace py = pybind11;
 namespace stealth {
 namespace {
 
-using Array = py::array_t<float, py::array::c_style | py::array::forcecast>;
+constexpr Stream kDefaultStream = nullptr;
 
 void require(bool ok, const char* what) {
     if (!ok) {
@@ -43,16 +43,6 @@ Shape common_matrix_shape(const Array& x, const Array& y) {
     return shape;
 }
 
-kern::Provider provider_for(const std::string& device) {
-    require(device == "cpu" || device == "cuda", "device is cpu or cuda");
-    return device == "cuda" ? kern::Provider::kCuda : kern::Provider::kCpu;
-}
-
-tune::Tuner& tuner() {
-    static tune::Tuner tuner;
-    return tuner;
-}
-
 // The named Cfg. Without a name: what pick() tunes for CUDA; the CPU has none.
 template <class Pick>
 kern::Cfg resolve_cfg(const std::optional<std::string>& name,
@@ -68,17 +58,6 @@ kern::Cfg resolve_cfg(const std::optional<std::string>& name,
     throw std::invalid_argument("_kern: unknown cfg " + *name);
 }
 
-struct CudaFree {
-    void operator()(float* ptr) const { cudaFree(ptr); }
-};
-using CudaBuffer = std::unique_ptr<float, CudaFree>;
-
-CudaBuffer cuda_buffer(size_t bytes) {
-    float* ptr = nullptr;
-    check_cuda(cudaMalloc(&ptr, bytes), "_kern: cudaMalloc");
-    return CudaBuffer(ptr);
-}
-
 // Gives a kernel pointers to numpy arrays where its provider can read them:
 // the arrays themselves for the CPU, device copies for CUDA.
 class Staging {
@@ -89,10 +68,8 @@ class Staging {
         if (provider_ == kern::Provider::kCpu) {
             return x.mutable_data();
         }
-        float* ptr = allocate(x.nbytes());
-        check_cuda(
-            cudaMemcpy(ptr, x.data(), x.nbytes(), cudaMemcpyHostToDevice),
-            "_kern: upload");
+        float* ptr = allocate(x.size());
+        copy_from_host(provider_, ptr, x.data(), x.size());
         return ptr;
     }
 
@@ -100,7 +77,7 @@ class Staging {
         if (provider_ == kern::Provider::kCpu) {
             return x.mutable_data();
         }
-        float* ptr = allocate(x.nbytes());
+        float* ptr = allocate(x.size());
         // All bytes 0xff = NaN, so an element the kernel skips fails the test.
         check_cuda(cudaMemset(ptr, 0xff, x.nbytes()), "_kern: memset");
         outputs_.push_back({&x, ptr});
@@ -109,20 +86,18 @@ class Staging {
 
     void download_outputs() {
         for (const auto& [array, ptr] : outputs_) {
-            check_cuda(cudaMemcpy(array->mutable_data(), ptr, array->nbytes(),
-                                  cudaMemcpyDeviceToHost),
-                       "_kern: download");
+            copy_to_host(provider_, array->mutable_data(), ptr, array->size());
         }
     }
 
    private:
-    float* allocate(size_t bytes) {
-        buffers_.push_back(cuda_buffer(bytes));
-        return buffers_.back().get();
+    float* allocate(size_t num_floats) {
+        buffers_.emplace_back(provider_, num_floats);
+        return buffers_.back().data();
     }
 
     kern::Provider provider_;
-    std::vector<CudaBuffer> buffers_;
+    std::vector<Buffer> buffers_;
     std::vector<std::pair<Array*, float*>> outputs_;
 };
 
@@ -162,9 +137,10 @@ std::pair<Array, Array> moment_gemm_fwd(Array mu_a, Array var_a, Array mu_b,
                           resolve_cfg(cfg, provider,
                                       [&] {
                                           return tune::pick_moment_gemm_fwd(
-                                              tuner(), a, b, z.layout, epi);
+                                              tune::process_tuner(), a, b,
+                                              z.layout, epi, kDefaultStream);
                                       }),
-                          workspace);
+                          workspace, kDefaultStream);
     staging.download_outputs();
     return {mu_z, var_z};
 }
@@ -191,10 +167,11 @@ std::pair<Array, Array> moment_gemm_bwd_in(
         provider, dz, b, da,
         resolve_cfg(cfg, provider,
                     [&] {
-                        return tune::pick_moment_gemm_bwd_in(tuner(), dz, b,
-                                                             da.layout);
+                        return tune::pick_moment_gemm_bwd_in(
+                            tune::process_tuner(), dz, b, da.layout,
+                            kDefaultStream);
                     }),
-        workspace);
+        workspace, kDefaultStream);
     staging.download_outputs();
     return {dmu_a, dvar_a};
 }
@@ -226,10 +203,11 @@ std::pair<Array, Array> moment_gemm_bwd_par(
         provider, a, dz, b, db,
         resolve_cfg(cfg, provider,
                     [&] {
-                        return tune::pick_moment_gemm_bwd_par(tuner(), a, dz, b,
-                                                              db.layout);
+                        return tune::pick_moment_gemm_bwd_par(
+                            tune::process_tuner(), a, dz, b, db.layout,
+                            kDefaultStream);
                     }),
-        workspace);
+        workspace, kDefaultStream);
     staging.download_outputs();
     return {dmu_b, dvar_b};
 }
@@ -241,12 +219,10 @@ std::pair<double, std::string> moment_gemm_ms_per_call(
     const Shape shape_a{2, {M, K}};
     const Shape shape_b{2, {N, K}};
     const Shape shape_z{2, {M, N}};
-    std::vector<CudaBuffer> buffers;
+    std::vector<Buffer> buffers;
     const auto zeros = [&](const Shape& shape) {
-        const size_t bytes = shape.size() * sizeof(float);
-        buffers.push_back(cuda_buffer(bytes));
-        check_cuda(cudaMemset(buffers.back().get(), 0, bytes), "_kern: memset");
-        return buffers.back().get();
+        buffers.emplace_back(kern::Provider::kCuda, shape.size());
+        return buffers.back().data();
     };
     const MomentsView a =
         row_major(Moments{zeros(shape_a), zeros(shape_a), nullptr, shape_a});
@@ -262,23 +238,29 @@ std::pair<double, std::string> moment_gemm_ms_per_call(
     Workspace workspace;
     const auto pick = [&] {
         if (op == "fwd") {
-            return tune::pick_moment_gemm_fwd(tuner(), a, b, z.layout, {});
+            return tune::pick_moment_gemm_fwd(tune::process_tuner(), a, b,
+                                              z.layout, {}, kDefaultStream);
         }
         if (op == "bwd_in") {
-            return tune::pick_moment_gemm_bwd_in(tuner(), dz, b, da.layout);
+            return tune::pick_moment_gemm_bwd_in(tune::process_tuner(), dz, b,
+                                                 da.layout, kDefaultStream);
         }
-        return tune::pick_moment_gemm_bwd_par(tuner(), a, dz, b, db.layout);
+        return tune::pick_moment_gemm_bwd_par(tune::process_tuner(), a, dz, b,
+                                              db.layout, kDefaultStream);
     };
     require(op == "fwd" || op == "bwd_in" || op == "bwd_par",
             "op is fwd, bwd_in or bwd_par");
     const kern::Cfg cfg = resolve_cfg(cfg_name, kern::Provider::kCuda, pick);
     const auto call = [&] {
         if (op == "fwd") {
-            kern::cuda::moment_gemm_fwd(a, b, z, {}, cfg, workspace);
+            kern::cuda::moment_gemm_fwd(a, b, z, {}, cfg, workspace,
+                                        kDefaultStream);
         } else if (op == "bwd_in") {
-            kern::cuda::moment_gemm_bwd_in(dz, b, da, cfg, workspace);
+            kern::cuda::moment_gemm_bwd_in(dz, b, da, cfg, workspace,
+                                           kDefaultStream);
         } else {
-            kern::cuda::moment_gemm_bwd_par(a, dz, b, db, cfg, workspace);
+            kern::cuda::moment_gemm_bwd_par(a, dz, b, db, cfg, workspace,
+                                            kDefaultStream);
         }
     };
     call();
