@@ -3,6 +3,8 @@
 design: sec 3, 5.3, D20, ADR 0001 · depends: pr08.2 · branch: cute/pr08
 
 ## Changes from earlier PRs
+- C23: Hrc (pr05.2) accepts only the dense output, labels.shape + (num_units,); this phase adds
+  the sparse output. model.indices(y) gives (tokens, num_levels) 1-based ids
 - C7: no_split_k is a field of OpKey; tune::pick_moment_gemm_* do not set it yet. add the argument
 - C8: no_split_k also excludes cuBLAS. dense readout (1024, 50267, 768), fwd + bwd_in + bwd_par:
   35.4 ms vs 21.4 ms cuBLAS (pr02/results.md). record dense ms vs legacy; a net
@@ -19,7 +21,9 @@ in:
 - net.set_output_indices(idx, n_obs): consumed by the next forward; PlanKey sparse = yes
 - readout OpKey with no_split_k (D20)
 - port of test/py_unit/test_sparse_readout.py cases
-out: hrc changes (done in pr05.2)
+- Hrc observes the sparse output (tokens, num_levels) too: the delta at (token, level) is
+  gaussian at hrc_obs_at, no scatter (C23)
+out: hrc ids and dense observe (done in pr05.2)
 
 ## Files
 ```
@@ -28,6 +32,7 @@ stealth/
 ├── src/kern/cuda/sparse_readout.cu  NEW  row gather, sorted (token, unit) reduce
 ├── src/kern/cpu/sparse_readout.cpp  NEW
 ├── src/plan.cpp                     + PlanKey sparse
+├── src/observation.cpp              + Hrc on the sparse output (C23)
 └── src/net.cpp                      + set_output_indices
 pytagi/stealth/sequential.py         + set_output_indices
 test/stealth/nets/test_sparse_readout.py   NEW

@@ -47,6 +47,6 @@ test/stealth/blocks/test_v2_mlp_block.py
 source ~/miniconda3/etc/profile.d/conda.sh && conda activate pytagi2
 export LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libstdc++.so.6
 bash scripts/compile.sh Release
-python -m test.stealth.main -k "graph_inspect or v2"
+python -m test.stealth.main -k graph_inspect,v2
 python -m test.py_unit.main && ./build/run_tests      # legacy, same pass count as base
 ```

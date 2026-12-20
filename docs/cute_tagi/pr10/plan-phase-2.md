@@ -62,6 +62,6 @@ test/stealth/nets/test_lstm_legacy_suite.py
 source ~/miniconda3/etc/profile.d/conda.sh && conda activate pytagi2
 export LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libstdc++.so.6
 bash scripts/compile.sh Release
-python -m test.stealth.main -k "lstm or slstm"
+python -m test.stealth.main -k lstm,slstm
 python -m test.py_unit.main && ./build/run_tests      # legacy, same pass count as base
 ```

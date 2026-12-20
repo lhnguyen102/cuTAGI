@@ -2,6 +2,7 @@
 
 #include "stealth/kern/elementwise.h"
 #include "stealth/kern/moment_gemm.h"
+#include "stealth/kern/observation.h"
 #include "stealth/kern/reduce.h"
 #include "stealth/kern/update.h"
 
@@ -77,6 +78,39 @@ inline void row_act_bwd(Provider provider, const MomentsDelta& dout,
     provider == Provider::kCuda
         ? cuda::row_act_bwd(dout, mu_out, rho, din, stream)
         : cpu::row_act_bwd(dout, mu_out, rho, din);
+}
+
+inline void observe_gaussian(Provider provider, const Moments& out,
+                             const float* y, const float* var_obs,
+                             const MomentsDelta& dout, Stream stream) {
+    provider == Provider::kCuda
+        ? cuda::observe_gaussian(out, y, var_obs, dout, stream)
+        : cpu::observe_gaussian(out, y, var_obs, dout);
+}
+
+inline void observe_from_grad(Provider provider, const Moments& out,
+                              const float* grad, const float* fisher,
+                              const MomentsDelta& dout, Stream stream) {
+    provider == Provider::kCuda
+        ? cuda::observe_from_grad(out, grad, fisher, dout, stream)
+        : cpu::observe_from_grad(out, grad, fisher, dout);
+}
+
+inline void observe_heteroscedastic(Provider provider, const Moments& out,
+                                    const float* y, const MomentsDelta& dout,
+                                    Stream stream) {
+    provider == Provider::kCuda
+        ? cuda::observe_heteroscedastic(out, y, dout, stream)
+        : cpu::observe_heteroscedastic(out, y, dout);
+}
+
+inline void observe_hrc(Provider provider, const Moments& out,
+                        const HrcTree& tree, const float* labels,
+                        const float* var_obs, const MomentsDelta& dout,
+                        Stream stream) {
+    provider == Provider::kCuda
+        ? cuda::observe_hrc(out, tree, labels, var_obs, dout, stream)
+        : cpu::observe_hrc(out, tree, labels, var_obs, dout);
 }
 
 }  // namespace stealth::kern

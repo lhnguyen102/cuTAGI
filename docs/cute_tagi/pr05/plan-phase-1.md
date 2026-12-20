@@ -3,7 +3,7 @@
 design: sec 5.7, D10 · depends: pr04 · branch: cute/pr05
 
 ## Changes from earlier PRs
-none
+none. found here: C22 (adapter holds y; kern/observation.h; --fmad=false)
 
 ## Objective
 `net.observe(y, model)` writes the output delta at the readout, for the three dense models,

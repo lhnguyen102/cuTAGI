@@ -24,6 +24,60 @@ edited: files changed (design sections, phase files)
 
 ## Entries
 
+### C24  2026-12-20  found in pr05.3  ->  affects pr05 (phase 3), pr06-pr08, pr10 (phases 2, 3), pr11 (phase 2), pr12 (phase 2), pr13 (phase 1)
+what:   the V4 / O8 copies of the example loops change the import and the forward pass:
+        stealth net(x) takes x shaped (rows, in) and returns Moments, so the copies call
+        net(x.reshape(-1, in)) and ravel mu, var; MNIST from the idx files; no net.train/eval.
+        Sequential gets device, output_shape and output_z_buffer / input_delta_z_buffer, which
+        both return the net (OutputUpdater shim arguments), moved from pr11.2. flat net(x)
+        and `mu, var = net(x)` stay in pr13.1. a 5-seed band gate = the stealth mean over the
+        seeds inside the legacy min-max band, not each seed. test/stealth/main.py uses fire:
+        flags --cpu, --slow (new: runs tests marked slow), -k a,b (was a repeated -k; the
+        plans' pytest form -k "a or b" never matched a test)
+why:    the copies are adapted, not served by a legacy Sequential surface now (owner decision).
+        torchvision is not in pytagi2 (C4). one seed matches legacy to 6e-8 (regression), so the
+        seeds at the ends of the band sat 1e-7 outside it; regression_heteros parts from legacy
+        after ~20 epochs as legacy CPU and CUDA do (pr05/results.md). fire over argparse: owner
+        request
+edited: 2026-12-13_design.md sec 5.8, 9; pr05/plan-phase-3.md, pr10/plan-phase-3.md,
+        pr11/plan-phase-2.md, pr12/plan-phase-2.md, pr13/plan-phase-1.md; -k a,b in
+        pr06/plan-phase-{2,3}, pr07/plan-phase-{2,3}, pr08/plan-phase-2, pr10/plan-phase-2
+
+### C23  2026-12-20  found in pr05.2  ->  affects pr05 (phase 3), pr08 (phase 3)
+what:   Python ObservationModel.hrc(num_classes, var), not hrc(tree): the tree is fixed by
+        num_classes. y = one class id per token; the output has the shape of y plus num_units
+        (legacy HRCSoftmax.len); model.indices(y) -> int32 1-based ids, y.shape + (num_levels,).
+        C++ Hrc(num_classes, labels, var_obs) and kern::observe_hrc sit in observation.h and
+        kern/observation.h (C22), no observation_hrc.* files. a path unit is computed from the
+        label, first_unit[level] + (label >> (num_levels - level)) (kern::HrcTree), no class
+        table; labels travel as floats, so num_classes <= 2^24. Hrc takes the dense output
+        only: the sparse readout output (tokens, num_levels) is added in pr08.3
+why:    legacy Utils.label_to_obs is a cached numpy lookup since #149: 0.045 ms per call at
+        B*T = 1024, 50267 classes (70 ms on the first call), not 19 ms. Ha kept the GPU path:
+        it copies 1024 labels instead of 16k ids + obs. how Hrc learns that the output is
+        sparse depends on pr08.3's Net state. legacy update_using_indices takes ids + obs,
+        not labels
+edited: 2026-12-13_design.md sec 5.2, 5.7, 9; pr05/plan-phase-{2,3}.md, pr08/plan-phase-3.md
+
+### C22  2026-12-20  found in pr05.1  ->  affects pr05 (phases 2, 3), pr06 (phase 2)
+what:   ObservationModel::delta(Ctx, out, dout): an adapter holds its observation as host
+        arrays, Gaussian(y, var_obs), Heteroscedastic(y), FromGrad(grad, fisher), and copies
+        them to the provider in delta. Net::observe(model). Python ObservationModel.gaussian(var),
+        heteroscedastic(), from_grad(grad, fisher) build the adapter from y in
+        net.observe(y, model); from_grad takes y = None. y and the arrays have the shape of the
+        output (heteroscedastic y: last dimension halved). kernels kern::observe_gaussian,
+        observe_heteroscedastic, observe_from_grad (kern/observation.h). HostTensor moved to
+        buffer.h. legacy deltas equal stealth's with legacy jcb = 1: the act of the output
+        applies its jcb in backward. kern/cuda/observation.cu is compiled with --fmad=false
+why:    each model reads other arrays (y and R, y, g and P) and from_grad has no y, so the
+        adapter owns them, not the Net. legacy update_heteros forms the noise delta as
+        (post - prior) / var in float32, ported unchanged; with FMA contraction cuda was 2.6e-6
+        rel off legacy cpu (O2 gate 1e-6). without it stealth cpu and cuda are bit-equal to
+        legacy cpu (gaussian, heteroscedastic, 500 seeds). the formula is up to 1.6% off
+        float64 (LEGACY_DIFFS.md). each observe allocates and copies its arrays: pr12 work
+edited: 2026-12-13_design.md sec 4, 5.2, 5.7, 5.8; pr05/plan-phase-{2,3}.md,
+        pr06/plan-phase-2.md
+
 ### C21  2026-12-20  found in pr04.3  ->  affects pr04 (phase 3), pr07 (phase 2), pr08 (phase 1)
 what:   kern::cpu row sums accumulate in double; kern::cuda sums a row with one block and a
         fixed-order block_reduce (src/kern/cuda/reduce.cu), so both are deterministic.

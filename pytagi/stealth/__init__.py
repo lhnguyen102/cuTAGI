@@ -16,4 +16,6 @@ from pytagi.stealth.activation import (
 )
 from pytagi.stealth.linear import Linear
 from pytagi.stealth.moments import Moments, MomentsDelta
+from pytagi.stealth.observation import ObservationModel
+from pytagi.stealth.output_updater import OutputUpdater
 from pytagi.stealth.sequential import Sequential

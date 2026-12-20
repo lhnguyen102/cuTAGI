@@ -7,17 +7,12 @@
 
 #include "stealth/buffer.h"
 #include "stealth/layer.h"
+#include "stealth/observation.h"
 #include "stealth/stream.h"
 #include "stealth/update.h"
 #include "stealth/workspace.h"
 
 namespace stealth {
-
-// A row-major tensor in host memory.
-struct HostTensor {
-    Shape shape;
-    std::vector<float> values;
-};
 
 // Parameter tensors in layer order, named as torch.nn.Sequential names them
 // plus ".mu" or ".var": "0.weight.mu".
@@ -36,6 +31,9 @@ class Net {
     // A null var_x means zero variance.
     const MomentsBuffer& forward(const float* mu_x, const float* var_x,
                                  const Shape& shape);
+
+    // Sets the delta of the last output from an observation of it.
+    void observe(const ObservationModel& model);
 
     // The delta of the last output, in the shape of that output.
     void set_delta_z(const float* dmu_z, const float* dvar_z,

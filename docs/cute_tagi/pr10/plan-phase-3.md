@@ -3,7 +3,8 @@
 design: sec 7b (L-S3, R9), 5.2 · depends: pr10.2 · branch: cute/pr10
 
 ## Changes from earlier PRs
-none
+- C24: band gate = stealth mean over the 5 seeds inside the legacy min-max band; copies of
+  the examples change the forward pass (stealth net(x) returns Moments)
 
 ## Objective
 the 4 LSTM gates run as one MomentGemm per time step, and both time-series examples reach the
@@ -41,7 +42,8 @@ docs/cute_tagi/pr10/results.md     R8 gap, R9 table, ms/step before/after
 ## Expected results
 - R1-R5 within D2 after the move
 - LSTM step ms/iter (seq_len 5, H = 40, batch 8, cuda) recorded before and after
-- R9: test MSE and log-likelihood of both examples inside the legacy 5-seed min-max band
+- R9: stealth 5-seed mean of test MSE and log-likelihood of both examples inside the legacy
+  5-seed min-max band (C24)
 
 ## Validation
 ```
@@ -55,7 +57,7 @@ python test/stealth/nets/v4_time_series_smoother.py --seeds 0-4
 source ~/miniconda3/etc/profile.d/conda.sh && conda activate pytagi2
 export LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libstdc++.so.6
 bash scripts/compile.sh Release
-python -m test.stealth.main -k "lstm or slstm"
+python -m test.stealth.main -k lstm,slstm
 python test/stealth/nets/v4_time_series_forecasting.py --seeds 0-4
 python test/stealth/nets/v4_time_series_smoother.py --seeds 0-4
 R9 table in pr10/results.md

@@ -3,13 +3,8 @@
 #include <cmath>
 #include <cstddef>
 
+#include "host_device.h"
 #include "stealth/kern/elementwise.h"
-
-#ifdef __CUDACC__
-#define STEALTH_HOST_DEVICE __host__ __device__
-#else
-#define STEALTH_HOST_DEVICE
-#endif
 
 // The activation formulas, shared by kern::cpu and kern::cuda.
 namespace stealth::kern {

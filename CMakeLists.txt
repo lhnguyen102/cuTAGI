@@ -247,6 +247,10 @@ if(CMAKE_CUDA_COMPILER)
   target_compile_definitions(cutagi_stealth PRIVATE CUTAGI_VERSION="${CUTAGI_VERSION}")
   target_compile_options(cutagi_stealth PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:${CUDA_NVCC_FLAGS}>)
   target_link_libraries(cutagi_stealth PRIVATE CUDA::cublas)
+  # The output deltas round as legacy CPU, which has no FMA: heteroscedastic
+  # subtracts the prior from its posterior and would otherwise differ.
+  set_source_files_properties(stealth/src/kern/cuda/observation.cu
+      PROPERTIES COMPILE_OPTIONS "--fmad=false")
 else()
   add_library(cutagi_lib STATIC ${CPU_SOURCES})
   target_link_libraries(cutagi_lib PRIVATE ${CMAKE_DL_LIBS})

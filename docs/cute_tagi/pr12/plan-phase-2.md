@@ -7,6 +7,7 @@ design: sec 5.2 (Conv2d step 2, TF32 atom), 5.3 · depends: pr12.1 · branch: cu
   implicit im2col cute::Layout in moment_gemm.cu from the conv geometry
 - C8: cuBLAS beats the FP32 CuTe kernel on most large shapes. the implicit conv competes with
   explicit im2col + cuBLAS. TF32 needs a cuBLAS TF32 candidate too (cublasSetMathMode)
+- C24: test_v4_mnist is marked slow: it runs only with --slow
 
 ## Objective
 Conv2d stops materialising the im2col buffer, and TF32 tensor cores become an opt-in tuner
@@ -45,7 +46,7 @@ test/stealth/
 ```
 test/stealth/kern/test_moment_gemm.py      + implicit conv candidates
 test/stealth/layers/test_conv2d.py
-TAGI_TF32=1 python -m test.stealth.main -k v4_mnist
+TAGI_TF32=1 python -m test.stealth.main -k v4_mnist --slow
 ```
 
 ## Done criteria
@@ -53,8 +54,8 @@ TAGI_TF32=1 python -m test.stealth.main -k v4_mnist
 source ~/miniconda3/etc/profile.d/conda.sh && conda activate pytagi2
 export LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libstdc++.so.6
 bash scripts/compile.sh Release
-python -m test.stealth.main -k "moment_gemm or conv2d"
-TAGI_TF32=1 python -m test.stealth.main -k v4_mnist
+python -m test.stealth.main -k moment_gemm,conv2d
+TAGI_TF32=1 python -m test.stealth.main -k v4_mnist --slow
 TF32 fineweb run id + CE in pr12/results.md
 python -m test.py_unit.main && ./build/run_tests      # legacy, same pass count as base
 ```

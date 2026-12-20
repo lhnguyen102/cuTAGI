@@ -2,6 +2,7 @@ import cutagi_stealth
 import numpy as np
 
 from pytagi.stealth.moments import Moments, MomentsDelta
+from pytagi.stealth.observation import ObservationModel
 
 
 class Sequential:
@@ -12,16 +13,41 @@ class Sequential:
         self._cpp_backend = cutagi_stealth.Net(
             [layer._cpp_backend for layer in layers]
         )
+        self._device = "cpu"
+        self._output_shape = None
 
     def to_device(self, device: str):
         """Moves the parameters to "cpu" or "cuda". A new net is on the CPU."""
         self._cpp_backend.to_device(device)
+        self._device = device
+
+    @property
+    def device(self) -> str:
+        """ "cpu" or "cuda": where the parameters are."""
+        return self._device
 
     def __call__(
         self, mu_x: np.ndarray, var_x: np.ndarray | None = None
     ) -> Moments:
         """Forward pass. Without var_x the input has zero variance."""
-        return Moments(*self._cpp_backend.forward(mu_x, var_x))
+        output = Moments(*self._cpp_backend.forward(mu_x, var_x))
+        self._output_shape = output.mu.shape
+        return output
+
+    @property
+    def output_shape(self) -> tuple[int, ...] | None:
+        """Shape of the output of the last forward pass."""
+        return self._output_shape
+
+    @property
+    def output_z_buffer(self) -> "Sequential":
+        """The net itself: legacy scripts pass it to OutputUpdater."""
+        return self
+
+    @property
+    def input_delta_z_buffer(self) -> "Sequential":
+        """The net itself: legacy scripts pass it to OutputUpdater."""
+        return self
 
     @property
     def input_state_update(self) -> bool:
@@ -31,6 +57,11 @@ class Sequential:
     @input_state_update.setter
     def input_state_update(self, value: bool):
         self._cpp_backend.input_state_update = value
+
+    def observe(self, y: np.ndarray | None, model: ObservationModel):
+        """Sets the output delta of the last forward pass from an observation
+        y of the output, as model describes it."""
+        self._cpp_backend.observe(model._make(y))
 
     def set_delta_z(self, delta_mu: np.ndarray, delta_var: np.ndarray):
         """Sets the output delta of the last forward pass, in its shape."""

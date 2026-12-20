@@ -3,7 +3,9 @@
 design: sec 5.4, 5.8, D6, D21 · depends: pr06.1 · branch: cute/pr06
 
 ## Changes from earlier PRs
-none
+C22: an ObservationModel adapter holds its y; Net::observe(model) takes one readout. several
+readouts: Net::observe(list of (readout, model)); Python net.observe({out: (y, model)}) builds
+each adapter from its y
 
 ## Objective
 users write PyTorch-style forward() with skips and several outputs; backward sums fan-out deltas
@@ -58,6 +60,6 @@ test/stealth/layers/test_observation.py   + O7
 source ~/miniconda3/etc/profile.d/conda.sh && conda activate pytagi2
 export LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libstdc++.so.6
 bash scripts/compile.sh Release
-python -m test.stealth.main -k "primitives or fanout or observation"
+python -m test.stealth.main -k primitives,fanout,observation
 python -m test.py_unit.main && ./build/run_tests      # legacy, same pass count as base
 ```

@@ -34,6 +34,10 @@ inline Shape shape_of(const Array& x) {
     return shape;
 }
 
+inline HostTensor host_tensor(const Array& x) {
+    return {shape_of(x), std::vector<float>(x.data(), x.data() + x.size())};
+}
+
 inline std::pair<Array, Array> to_numpy(const MomentsBuffer& x) {
     const Shape& shape = x.shape();
     const std::vector<int> dims(shape.dims, shape.dims + shape.rank);
