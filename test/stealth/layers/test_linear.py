@@ -1,7 +1,7 @@
 import itertools
 import unittest
 from test.stealth.devices import requires_cuda
-from test.stealth.legacy_map import copy_linear_params
+from test.stealth.legacy_map import copy_linear_params, legacy_linear_params
 from test.stealth.operands import (
     Operands,
     assert_bias_delta_close,
@@ -202,10 +202,7 @@ class Case:
         self.legacy_backward(self.x.dvar_z)
         self.legacy_net.step()
         self.legacy_net.params_to_host()
-        layer = self.legacy_linear
-        shape = self.x.mu_b.shape
-        weight = (np.reshape(layer.mu_w, shape), np.reshape(layer.var_w, shape))
-        return [weight, (np.array(layer.mu_b), np.array(layer.var_b))]
+        return legacy_linear_params(self.legacy_linear, self.x.mu_b.shape)
 
     def ref64_step(self, cap_factor, var_factor):
         """var_factor: the variance decay of the weight; the bias has none."""

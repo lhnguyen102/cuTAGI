@@ -12,12 +12,17 @@ so delta propagation between layers is right before any activation exists.
 ## Scope
 in:
 - test net Linear(20,16) -> Linear(16,8) -> Linear(8,4), batch 32, fixed seed, random delta
+  (Operands: the default cap clips 33% of the mean deltas)
 - same net in legacy pytagi.nn, params copied via legacy_map
 out: activations (pr04: V3 on MNIST MLP)
 
 ## Files
 ```
-test/stealth/nets/test_v3_linear.py  NEW
+test/stealth/
+├── tolerance.py                     + V3_RTOL
+├── legacy_map.py                    + legacy Linear params as (mu, var) pairs
+├── layers/test_linear.py            uses that helper
+└── nets/test_v3_linear.py           NEW
 ```
 
 ## Seams to test at

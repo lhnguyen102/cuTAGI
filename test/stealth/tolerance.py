@@ -4,6 +4,8 @@ import numpy as np
 
 RTOL = 1e-5
 MU_ATOL_PER_SQRT_K = 1e-6
+# Design sec 9: params of a full net after one train step vs legacy.
+V3_RTOL = 1e-4
 
 
 def _assert_within(new, ref, tol, name):

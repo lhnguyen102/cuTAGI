@@ -21,6 +21,19 @@ def copy_linear_params(legacy_linear, linear):
         )
 
 
+def legacy_linear_params(legacy_linear, out_in):
+    """[(mu, var) of the weight in shape out_in, (mu, var) of the bias].
+
+    The parameters of legacy_linear must be on the host.
+    """
+    weight = (
+        np.reshape(legacy_linear.mu_w, out_in),
+        np.reshape(legacy_linear.var_w, out_in),
+    )
+    bias = (np.array(legacy_linear.mu_b), np.array(legacy_linear.var_b))
+    return [weight, bias]
+
+
 def state_dict_from_legacy(legacy_state_dict, net):
     """A stealth state_dict for net from a legacy one of Linear layers only.
 
