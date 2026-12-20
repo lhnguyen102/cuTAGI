@@ -46,7 +46,7 @@ test/stealth/nets/v4_cifar_resnet18.py        (run script, not unittest; desktop
 source ~/miniconda3/etc/profile.d/conda.sh && conda activate pytagi2
 export LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libstdc++.so.6
 bash scripts/compile.sh Release
-python -m test.stealth.main -k "v2_resnet or v3_resnet18"
+python -m test.stealth.main -k v2_resnet,v3_resnet18
 python test/stealth/nets/v4_cifar_resnet18.py --epochs 10 --seed 0     # stealth
 python examples/resnet18_cifar10.py  (same seed, legacy)                # if no stored baseline
 accuracies added to pr07/results.md

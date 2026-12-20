@@ -13,17 +13,23 @@ from pytagi.stealth import Linear, Moments, ObservationModel, Sequential
 SHAPE = (5, 13)
 
 
-def observed_delta(device, out, y, model):
-    """The output delta that net.observe writes. A Sequential without layers
-    passes its input through, so its input delta is that output delta."""
+def output_delta(device, out, observe):
+    """The output delta that observe(net) writes for the output out. A
+    Sequential without layers passes its input through, so its input delta
+    is that output delta."""
     net = Sequential()
     net.to_device(device)
     net.input_state_update = True
     net(out.mu, out.var)
-    net.observe(y, model)
+    observe(net)
     net.backward()
     delta = net.input_delta()
     return delta.dmu, delta.dvar
+
+
+def observed_delta(device, out, y, model):
+    """The output delta that net.observe(y, model) writes."""
+    return output_delta(device, out, lambda net: net.observe(y, model))
 
 
 def legacy_states(out):

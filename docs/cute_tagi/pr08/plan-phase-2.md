@@ -52,6 +52,6 @@ test/stealth/layers/test_posenc.py
 source ~/miniconda3/etc/profile.d/conda.sh && conda activate pytagi2
 export LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libstdc++.so.6
 bash scripts/compile.sh Release
-python -m test.stealth.main -k "embedding or posenc"
+python -m test.stealth.main -k embedding,posenc
 python -m test.py_unit.main && ./build/run_tests      # legacy, same pass count as base
 ```

@@ -24,6 +24,25 @@ edited: files changed (design sections, phase files)
 
 ## Entries
 
+### C24  2026-12-20  found in pr05.3  ->  affects pr05 (phase 3), pr06-pr08, pr10 (phases 2, 3), pr11 (phase 2), pr12 (phase 2), pr13 (phase 1)
+what:   the V4 / O8 copies of the example loops change the import and the forward pass:
+        stealth net(x) takes x shaped (rows, in) and returns Moments, so the copies call
+        net(x.reshape(-1, in)) and ravel mu, var; MNIST from the idx files; no net.train/eval.
+        Sequential gets device, output_shape and output_z_buffer / input_delta_z_buffer, which
+        both return the net (OutputUpdater shim arguments), moved from pr11.2. flat net(x)
+        and `mu, var = net(x)` stay in pr13.1. a 5-seed band gate = the stealth mean over the
+        seeds inside the legacy min-max band, not each seed. test/stealth/main.py uses fire:
+        flags --cpu, --slow (new: runs tests marked slow), -k a,b (was a repeated -k; the
+        plans' pytest form -k "a or b" never matched a test)
+why:    the copies are adapted, not served by a legacy Sequential surface now (owner decision).
+        torchvision is not in pytagi2 (C4). one seed matches legacy to 6e-8 (regression), so the
+        seeds at the ends of the band sat 1e-7 outside it; regression_heteros parts from legacy
+        after ~20 epochs as legacy CPU and CUDA do (pr05/results.md). fire over argparse: owner
+        request
+edited: 2026-12-13_design.md sec 5.8, 9; pr05/plan-phase-3.md, pr10/plan-phase-3.md,
+        pr11/plan-phase-2.md, pr12/plan-phase-2.md, pr13/plan-phase-1.md; -k a,b in
+        pr06/plan-phase-{2,3}, pr07/plan-phase-{2,3}, pr08/plan-phase-2, pr10/plan-phase-2
+
 ### C23  2026-12-20  found in pr05.2  ->  affects pr05 (phase 3), pr08 (phase 3)
 what:   Python ObservationModel.hrc(num_classes, var), not hrc(tree): the tree is fixed by
         num_classes. y = one class id per token; the output has the shape of y plus num_units

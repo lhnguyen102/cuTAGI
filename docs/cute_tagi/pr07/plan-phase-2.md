@@ -56,6 +56,6 @@ test/stealth/layers/test_pool.py
 source ~/miniconda3/etc/profile.d/conda.sh && conda activate pytagi2
 export LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libstdc++.so.6
 bash scripts/compile.sh Release
-python -m test.stealth.main -k "batchnorm or pool"
+python -m test.stealth.main -k batchnorm,pool
 python -m test.py_unit.main && ./build/run_tests      # legacy, same pass count as base
 ```

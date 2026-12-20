@@ -8,6 +8,9 @@ design: sec 10 (cutover 1), D9 · depends: pr10, pr11, pr12 · branch: cute/pr13
   `mu, var = net(x)`
 - C14: legacy save()/load() keep the var decay step count; a shim for them must keep
   VarDecay.num_steps, which state_dict does not carry
+- C24: legacy scripts pass flat x to net(x) and read flat (mu, var) back; stealth takes
+  (rows, in) and returns Moments. Sequential has device, output_shape and the buffer
+  properties (pr05.3, handles from pr11.2); train() / eval() are still missing
 
 ## Objective
 existing user code `from pytagi.nn import ...` runs on stealth for every ported layer, and the

@@ -60,6 +60,6 @@ test/stealth/layers/test_observation.py   + O7
 source ~/miniconda3/etc/profile.d/conda.sh && conda activate pytagi2
 export LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libstdc++.so.6
 bash scripts/compile.sh Release
-python -m test.stealth.main -k "primitives or fanout or observation"
+python -m test.stealth.main -k primitives,fanout,observation
 python -m test.py_unit.main && ./build/run_tests      # legacy, same pass count as base
 ```
