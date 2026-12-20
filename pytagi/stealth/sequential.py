@@ -43,3 +43,36 @@ class Sequential:
     def input_delta(self) -> MomentsDelta:
         """Delta of the net input from the last backward pass."""
         return MomentsDelta(*self._cpp_backend.input_delta())
+
+    def step(self):
+        """Adds the parameter deltas of the last backward pass."""
+        self._cpp_backend.step()
+
+    def set_cap_factor(self, cap_factor: float):
+        """Clips each parameter delta of step to sqrt(var) / cap_factor.
+
+        By default cap_factor comes from the batch size: 0.1 for one sample,
+        2 below 256, 3 from 256 on. 0 restores that default.
+        """
+        self._cpp_backend.set_cap_factor(cap_factor)
+
+    def set_var_decay(self, tau: float, min_gain: float = 0.0):
+        """Decays the weight variance of every layer but the last one with
+        parameters as var_w(n) = var_w(0) / (1 + n / tau), n = number of steps.
+
+        Args:
+            tau: Decay timescale in steps. 0 disables the decay.
+            min_gain: The decay stops once var_w(n) / var_w(0) reaches
+                min_gain. 0 means no floor.
+        """
+        self._cpp_backend.set_var_decay(tau, min_gain)
+
+    def state_dict(self) -> dict[str, np.ndarray]:
+        """Parameters in layer order, named as torch.nn.Sequential names them
+        plus ".mu" or ".var": "0.weight.mu" of shape (out, in)."""
+        return self._cpp_backend.state_dict()
+
+    def load_state_dict(self, state_dict: dict[str, np.ndarray]):
+        """Raises ValueError, and changes nothing, if a name is missing or
+        unexpected or a shape differs."""
+        self._cpp_backend.load_state_dict(state_dict)

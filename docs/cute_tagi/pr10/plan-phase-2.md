@@ -3,7 +3,7 @@
 design: sec 7b (L3, L4, L6), 5.6, D22 · depends: pr10.1 · branch: cute/pr10
 
 ## Changes from earlier PRs
-none
+- C15: SLSTM and SLinear return the batch B from update_batch_size, as LSTM
 
 ## Objective
 the smoothing LSTM model trains and smooths in stealth on cpu with the same smoothed series as

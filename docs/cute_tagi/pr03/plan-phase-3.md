@@ -3,7 +3,7 @@
 design: sec 9 (V3) · depends: pr03.2 · branch: cute/pr03
 
 ## Changes from earlier PRs
-none
+- C15: neither net calls set_cap_factor: both clip with the default cap factor (batch 32 -> 2)
 
 ## Objective
 a full train step (forward, output delta, backward, step) of a multi-layer net matches legacy,

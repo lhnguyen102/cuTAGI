@@ -8,8 +8,10 @@ from test.stealth.operands import (
     assert_bwd_in_close,
     assert_bwd_par_close,
     assert_fwd_close,
+    assert_params_after_step_close,
 )
 from test.stealth.ref64 import linear as ref64
+from test.stealth.ref64 import update as ref64_update
 from test.stealth.tolerance import assert_bit_equal
 
 import numpy as np
@@ -36,29 +38,58 @@ CASES = [
         SHAPES_IN_OUT, [1, 64], [True, False]
     )
 ]
+# None: the cap factor that legacy picks from the batch size.
+CAP_FACTORS = [None, 20.0]
+# The batch from which the default cap factor is 3, not 2.
+STEP_CASES = CASES + [
+    dict(in_size=7, out_size=3, batch_size=300, has_bias=True)
+]
 
 
 class Case:
-    """One Linear layer in both libraries with the same parameters."""
+    """One Linear layer in both libraries with the same parameters.
 
-    def __init__(self, in_size, out_size, batch_size, has_bias, device):
+    identity_readout: the layer is followed by Linear(out, out) with weight I,
+    variance 0 and no bias, which passes means, variances and deltas through
+    unchanged. The tested Linear then is not the readout.
+    """
+
+    def __init__(
+        self,
+        in_size,
+        out_size,
+        batch_size,
+        has_bias,
+        device,
+        identity_readout=False,
+    ):
         self.x = Operands(batch_size, out_size, in_size)
         self.ref_bias = (
             (self.x.bias_mu, self.x.bias_var) if has_bias else (0.0, 0.0)
         )
+        readout_args = (out_size, out_size)
 
-        self.legacy_net = legacy_nn.Sequential(
-            legacy_nn.Linear(in_size, out_size, bias=has_bias)
-        )
+        legacy_layers = [legacy_nn.Linear(in_size, out_size, bias=has_bias)]
+        if identity_readout:
+            legacy_layers.append(legacy_nn.Linear(*readout_args, bias=False))
+        self.legacy_net = legacy_nn.Sequential(*legacy_layers)
         self.legacy_net.to_device(device)
         self.legacy_net.preinit_layer()
+        if identity_readout:
+            readout = self.legacy_net.layers[1]
+            readout.mu_w = np.eye(out_size, dtype=np.float32).ravel()
+            readout.var_w = np.zeros(out_size * out_size, np.float32)
         self.set_legacy_params(
             self.x.mu_b, self.x.var_b, self.x.bias_mu, self.x.bias_var
         )
 
         self.linear = Linear(in_size, out_size, bias=has_bias)
         copy_linear_params(self.legacy_linear, self.linear)
-        self.net = Sequential(self.linear)
+        layers = [self.linear]
+        if identity_readout:
+            layers.append(Linear(*readout_args, bias=False))
+            copy_linear_params(self.legacy_net.layers[1], layers[1])
+        self.net = Sequential(*layers)
         self.net.to_device(device)
 
     @property
@@ -150,6 +181,45 @@ class Case:
     def ref64_bias_delta(self):
         return ref64.bias_delta(self.x.dmu_z, self.x.dvar_z, self.x.bias_var)
 
+    def params_before_step(self):
+        x = self.x
+        return [(x.mu_b, x.var_b), (x.bias_mu, x.bias_var)]
+
+    def step(self, cap_factor, var_decay_tau):
+        """(mu, var) of the weight, then of the bias, after one step."""
+        self.backward()
+        if cap_factor is not None:
+            self.net.set_cap_factor(cap_factor)
+        self.net.set_var_decay(var_decay_tau)
+        self.net.step()
+        params = [self.linear.weight, self.linear.bias]
+        return [(p.mu, p.var) for p in params if p is not None]
+
+    def legacy_step(self, cap_factor, var_decay_tau):
+        if cap_factor is not None:
+            self.legacy_net.set_cap_factor(cap_factor)
+        self.legacy_net.set_var_decay(var_decay_tau)
+        self.legacy_backward(self.x.dvar_z)
+        self.legacy_net.step()
+        self.legacy_net.params_to_host()
+        layer = self.legacy_linear
+        shape = self.x.mu_b.shape
+        weight = (np.reshape(layer.mu_w, shape), np.reshape(layer.var_w, shape))
+        return [weight, (np.array(layer.mu_b), np.array(layer.var_b))]
+
+    def ref64_step(self, cap_factor, var_factor):
+        """var_factor: the variance decay of the weight; the bias has none."""
+        if cap_factor is None:
+            cap_factor = ref64_update.default_cap_factor(len(self.x.mu_a))
+        (mu_w, var_w), (mu_b, var_b) = self.params_before_step()
+        weight = ref64_update.step(
+            mu_w, var_w, *self.ref64_weight_delta(), cap_factor, var_factor
+        )
+        bias = ref64_update.step(
+            mu_b, var_b, *self.ref64_bias_delta(), cap_factor
+        )
+        return [weight, bias]
+
 
 class LinearTests:
     device: str
@@ -186,6 +256,38 @@ class LinearTests:
                         case.x, delta, case.ref64_bias_delta()
                     )
                     assert_bias_delta_close(case.x, delta, legacy_bias)
+
+    def assert_step_matches_legacy_and_ref64(self, args, step, var_factor):
+        case = Case(**args, device=self.device)
+        new = case.step(**step)
+        before = case.params_before_step()
+        x = case.x
+        assert_params_after_step_close(
+            x, before, new, case.ref64_step(step["cap_factor"], var_factor)
+        )
+        legacy = Case(**args, device=self.device)
+        assert_params_after_step_close(
+            x, before, new, legacy.legacy_step(**step)
+        )
+
+    def test_params_after_step_match_legacy_and_ref64(self):
+        """The layer is the readout: the variance decay leaves it alone."""
+        for args, cap_factor, tau in itertools.product(
+            STEP_CASES, CAP_FACTORS, [0.0, 1000.0]
+        ):
+            step = dict(cap_factor=cap_factor, var_decay_tau=tau)
+            with self.subTest(**args, **step):
+                self.assert_step_matches_legacy_and_ref64(args, step, 1.0)
+
+    def test_var_decay_of_a_hidden_layer_matches_legacy_and_ref64(self):
+        tau = 1000.0
+        for args, cap_factor in itertools.product(STEP_CASES, CAP_FACTORS):
+            args = dict(args, identity_readout=True)
+            step = dict(cap_factor=cap_factor, var_decay_tau=tau)
+            with self.subTest(**args, **step):
+                self.assert_step_matches_legacy_and_ref64(
+                    args, step, ref64_update.var_decay_factor(tau, 0)
+                )
 
 
 class TestLinearCpu(LinearTests, unittest.TestCase):

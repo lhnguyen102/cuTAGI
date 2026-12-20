@@ -5,6 +5,8 @@ design: sec 3, 5.6, D1, D20 · depends: pr05 · branch: cute/pr06
 ## Changes from earlier PRs
 - C11: Saved points to the input edge, so liveness keeps an edge that a Saved points to until that
   node has run backward (Linear reads mu_a only). edges are MomentsBuffer, owned by Net
+- C14: Net::step loops the plan nodes; the readout of the var decay = last node with params;
+  the cap batch size comes from the node input shape (C15)
 
 ## Objective
 Net runs from a recorded Tape and a cached Plan instead of a hard-coded chain, with no change in

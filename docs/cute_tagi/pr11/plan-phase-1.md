@@ -4,6 +4,7 @@ design: sec 5.2 (ConvTranspose2d), 5.5 (D12), D23 · depends: pr07 · branch: cu
 
 ## Changes from earlier PRs
 - C12: init via param_init.h; the bias delta kernel is kern::moment_gemm_bwd_bias
+- C15: ConvTranspose2d returns N from update_batch_size, as Conv2d
 
 ## Objective
 ConvTranspose2d runs as MomentGemm + col2im with the PyTorch weight layout, reusing the pr07

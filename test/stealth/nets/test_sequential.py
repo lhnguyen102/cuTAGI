@@ -124,6 +124,67 @@ class SequentialTests:
         with self.assertRaisesRegex(RuntimeError, "input_state_update"):
             net.input_delta()
 
+    def test_var_decay_of_hidden_weights_until_min_gain(self):
+        """Zero output deltas: the step changes nothing but the decay.
+
+        The legacy factor of step n is (tau + n) / (tau + n + 1) in float32.
+        With tau = 1000 and min_gain 0.999 the decay stops after 2 steps,
+        when tau / (tau + n) = 1000 / 1002 <= 0.999.
+        """
+        hidden, readout = Linear(4, 3), Linear(3, 2)
+        before = [(p.mu, p.var) for p in [hidden.weight, hidden.bias]]
+        before += [(p.mu, p.var) for p in [readout.weight, readout.bias]]
+        net = self.net(hidden, readout)
+        net.set_var_decay(1000.0, 0.999)
+        x, zero = normal(5, 4), np.zeros((5, 2), np.float32)
+        for _ in range(4):
+            net(x)
+            net.set_delta_z(zero, zero)
+            net.backward()
+            net.step()
+
+        tau = np.float32(1000.0)
+        decayed = before[0][1]
+        for n in [0, 1]:
+            decayed = decayed * ((tau + n) / (tau + n + 1))
+        assert_bit_equal(hidden.weight.var, decayed)
+        after = [hidden.weight, hidden.bias, readout.weight, readout.bias]
+        for i, param in enumerate(after):
+            with self.subTest(param=i):
+                assert_bit_equal(param.mu, before[i][0])
+                if i > 0:
+                    assert_bit_equal(param.var, before[i][1])
+
+    def test_step_needs_a_new_backward(self):
+        net = self.net(Linear(7, 3))
+        dz = normal(5, 3)
+        net(normal(5, 7))
+        with self.assertRaisesRegex(RuntimeError, "backward first"):
+            net.step()
+        net.set_delta_z(dz, dz)
+        net.backward()
+        net.step()
+        with self.assertRaisesRegex(RuntimeError, "backward first"):
+            net.step()
+        net.backward()
+        net.load_state_dict(net.state_dict())
+        with self.assertRaisesRegex(RuntimeError, "backward first"):
+            net.step()
+
+    def test_cap_factor_0_restores_the_default(self):
+        linear = Linear(7, 3)
+        default_linear = copy_of(linear, 7, 3)
+        x, dz = normal(5, 7), normal(5, 3)
+        net, default_net = self.net(linear), self.net(default_linear)
+        net.set_cap_factor(20.0)
+        net.set_cap_factor(0.0)
+        for each in [net, default_net]:
+            each(x)
+            each.set_delta_z(dz, -(dz**2))
+            each.backward()
+            each.step()
+        assert_moments_bit_equal(linear.weight, default_linear.weight)
+
     def test_wrong_shapes_are_errors(self):
         linear = Linear(7, 3)
         net = self.net(linear)

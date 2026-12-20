@@ -5,6 +5,9 @@ design: sec 5.2 (Conv2d), 5.5 (D12 layout) · depends: pr06 · branch: cute/pr07
 ## Changes from earlier PRs
 - C12: init via param_init.h (fan_in = C_in*kH*kW, fan_out = C_out*kH*kW, as legacy); the bias
   delta kernel is kern::moment_gemm_bwd_bias, on the (N*L, C_out) view
+- C15: add `Layer::update_batch_size(const Shape& in)` (default: rows of in) and call it from
+  Net::step; Conv2d returns N of (N, C, H, W), as legacy. test: params after step vs legacy at
+  batch 1 and 16 with the default cap factor
 
 ## Objective
 Conv2d runs as im2col + MomentGemm with the PyTorch weight layout and matches legacy Conv2d.

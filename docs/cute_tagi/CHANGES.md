@@ -24,6 +24,30 @@ edited: files changed (design sections, phase files)
 
 ## Entries
 
+### C15  2026-12-20  found in pr03.2  ->  affects pr03 (phase 3), pr07 (phases 1, 2), pr08 (phase 2), pr10 (phases 1, 2), pr11 (phase 1)
+what:   with no set_cap_factor, step clips with legacy's batch rule: 0.1 for 1 sample, 2 below
+        256, 3 from 256 (update::default_cap_factor). Net counts the rows of each layer's
+        input (all dimensions but the last). legacy counts the same for Linear, LayerNorm,
+        RMSNorm and attention, but N of (N, C, H, W) for Conv2d, BatchNorm2d, ConvTranspose2d,
+        and the batch B for Embedding, LSTM, SLSTM, SLinear. pr07.1 adds the hook that lets a
+        layer give its own count (default: rows)
+why:    V3 and V4 compare against legacy runs that never call set_cap_factor (Ha: legacy rule)
+edited: 2026-12-13_design.md sec 5.9; pr03/plan-phase-3.md, pr07/plan-phase-{1,2}.md,
+        pr08/plan-phase-2.md, pr10/plan-phase-{1,2}.md, pr11/plan-phase-1.md
+
+### C14  2026-12-20  found in pr03.2  ->  affects pr06 (phase 1), pr13 (phase 1)
+what:   update:: has no Cfg. step(Ctx, Param, cap_factor, var_factor) runs kern::update_param
+        (kern/update.h); Net holds one VarDecay {tau, min_gain, num_steps} that gives the
+        factor of each step. the decay skips the readout (last layer with params) and every
+        param whose name ends in "bias". Net::step needs a backward since the last step.
+        state_dict = layer-ordered (key, host tensor) list; load_state_dict is strict and
+        changes nothing on a missing or unexpected key or a shape mismatch. num_steps is not
+        in the state_dict
+why:    the decay factor depends on the step count, which a Cfg does not carry; legacy keeps
+        one count per layer, but all of them advance together. legacy decays var_w only.
+        legacy state_dict has no step count either; legacy save() keeps it
+edited: 2026-12-13_design.md sec 5.2, 5.8, 5.9; pr06/plan-phase-1.md, pr13/plan-phase-1.md
+
 ### C13  2026-12-20  found in pr03.1  ->  affects pr11 (phase 2), pr13 (phase 1)
 what:   net.input_delta() and net.input_state_update exist since pr03.1 (planned in pr11.2).
         Python names follow stealth, not legacy: Moments(mu, var) and MomentsDelta(dmu, dvar)

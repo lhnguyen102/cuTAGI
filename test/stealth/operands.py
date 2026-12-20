@@ -2,8 +2,10 @@
 
 from test.stealth.tolerance import (
     assert_mu_close,
+    assert_step_close,
     assert_var_close,
     largest_product_per_row,
+    mu_atol,
 )
 
 import numpy as np
@@ -57,3 +59,15 @@ def assert_bias_delta_close(x, db, ref_db):
     largest_dz = np.abs(x.dmu_z).max(axis=0)
     assert_mu_close(db[0], ref_db[0], M, x.bias_var * largest_dz)
     assert_var_close(db[1], ref_db[1])
+
+
+def assert_params_after_step_close(x, before, new, ref):
+    """before, ref: (mu, var) of the weight (N, K), then of the bias. new
+    has no bias entry when the layer has no bias."""
+    M = x.dmu_z.shape[0]
+    abs_a_abs_dz_row = largest_product_per_row(x.mu_a.T, x.dmu_z)
+    weight_atol = mu_atol(M, x.var_b.T * abs_a_abs_dz_row).T
+    assert_step_close(before[0], new[0], ref[0], weight_atol)
+    if len(new) > 1:
+        bias_atol = mu_atol(M, x.bias_var * np.abs(x.dmu_z).max(axis=0))
+        assert_step_close(before[1], new[1], ref[1], bias_atol)

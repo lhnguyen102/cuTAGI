@@ -20,10 +20,6 @@ namespace {
 
 constexpr int kStages = 2;
 
-__host__ __device__ MatrixLayout row_vector(int size) {
-    return {1, size, static_cast<size_t>(size), 1};
-}
-
 using Mma = decltype(cute::make_tiled_mma(
     cute::UniversalFMA<float, float, float>{},
     cute::Layout<cute::Shape<cute::_16, cute::_16, cute::_1>>{}));

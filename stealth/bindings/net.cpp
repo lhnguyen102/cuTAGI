@@ -4,11 +4,13 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "numpy_arrays.h"
 
@@ -57,6 +59,31 @@ void set_delta_z(Net& net, const Array& dmu_z, const Array& dvar_z) {
     net.set_delta_z(dmu_z.data(), dvar_z.data(), shape);
 }
 
+py::dict state_dict(const Net& net) {
+    py::dict state_dict;
+    for (const auto& [key, tensor] : net.state_dict()) {
+        const Shape& shape = tensor.shape;
+        Array values(std::vector<int>(shape.dims, shape.dims + shape.rank));
+        std::copy(tensor.values.begin(), tensor.values.end(),
+                  values.mutable_data());
+        state_dict[py::str(key)] = values;
+    }
+    return state_dict;
+}
+
+void load_state_dict(Net& net, const py::dict& state_dict) {
+    StateDict tensors;
+    for (const auto& [key, value] : state_dict) {
+        const auto values = value.cast<Array>();
+        tensors.emplace_back(
+            key.cast<std::string>(),
+            HostTensor{shape_of(values),
+                       std::vector<float>(values.data(),
+                                          values.data() + values.size())});
+    }
+    net.load_state_dict(tensors);
+}
+
 }  // namespace
 
 void bind_net(py::module_& m) {
@@ -81,7 +108,12 @@ void bind_net(py::module_& m) {
         .def("set_delta_z", &set_delta_z)
         .def("backward", &Net::backward)
         .def("input_delta",
-             [](const Net& net) { return to_numpy(net.input_delta()); });
+             [](const Net& net) { return to_numpy(net.input_delta()); })
+        .def("step", &Net::step)
+        .def("set_cap_factor", &Net::set_cap_factor)
+        .def("set_var_decay", &Net::set_var_decay)
+        .def("state_dict", &state_dict)
+        .def("load_state_dict", &load_state_dict);
 }
 
 }  // namespace stealth
