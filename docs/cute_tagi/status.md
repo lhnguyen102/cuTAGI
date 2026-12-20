@@ -38,7 +38,7 @@ Status: `TODO` · `IN PROGRESS` · `IN REVIEW` · `BLOCKED` · `DONE`
 | [3](pr03/) | Layer, Linear, Net, Update | IN PROGRESS | 3 / 3 | | | 2026-12-20 |
 | [4](pr04/) | Activations | IN PROGRESS | 3 / 3 | | | 2026-12-20 |
 | [5](pr05/) | ObservationModel | IN PROGRESS | 3 / 3 | | | 2026-12-20 |
-| [6](pr06/) | Tracer, Plan, Module, primitives | TODO | 0 / 3 | | | 2026-12-13 |
+| [6](pr06/) | Tracer, Plan, Module, primitives | IN PROGRESS | 1 / 3 | | | 2026-12-20 |
 | [7](pr07/) | Conv2d, BatchNorm2d, pools, ResNet-18 | TODO | 0 / 3 | | | 2026-12-13 |
 | [8](pr08/) | LayerNorm, RMSNorm, Embedding, PosEnc, sparse readout | TODO | 0 / 3 | | | 2026-12-13 |
 | [9](pr09/) | MultiheadAttention | TODO | 0 / 3 | | | 2026-12-13 |

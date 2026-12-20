@@ -3,8 +3,10 @@
 design: sec 1 (scope), 5.5 · depends: pr07.1 · branch: cute/pr07
 
 ## Changes from earlier PRs
-- C10: BatchNorm2d is the first layer that differs in train and eval: add Ctx.train and
-  net.train() / net.eval() here
+- C10: BatchNorm2d is the first layer that differs in train and eval: add Ctx.train here
+- C25: net.train() / net.eval() and PlanKey.train exist (pr06.1); an eval plan is forward only.
+  set Ctx.train from PlanKey.train. BN keeps its batch stats in Saved; if they point to an edge,
+  override Layer::saves_input / saves_output
 - C15: BatchNorm2d and the pools return N from update_batch_size (pools have no params)
 - C21: reduce.cu has block_reduce (fixed order, one block per row) and reduce.cpp sums rows in
   double: reuse them for the BN batch stats
@@ -38,7 +40,7 @@ test/stealth/
 
 ## Seams to test at
 - Layer interface, Conv2d -> BN -> ReLU and Conv2d -> Pool stacks vs legacy
-- PlanKey: train and eval plans differ (BN)
+- train and eval plans differ in BN output (PlanKey.train since pr06.1)
 
 ## Expected results
 - 3-way within D2: fwd, input delta, dparam, running stats after 1 step, train and eval

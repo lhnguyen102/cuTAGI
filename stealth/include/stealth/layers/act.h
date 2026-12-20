@@ -20,6 +20,7 @@ class ElementwiseAct : public Layer {
     void backward(Ctx& ctx, const MomentsDelta& dout,
                   const std::vector<MomentsDelta>& din,
                   const Saved& saved) override;
+    bool saves_input() const override { return false; }
 
    private:
     kern::Act act_;
@@ -37,6 +38,8 @@ class RowwiseAct : public Layer {
     void backward(Ctx& ctx, const MomentsDelta& dout,
                   const std::vector<MomentsDelta>& din,
                   const Saved& saved) override;
+    bool saves_input() const override { return false; }
+    bool saves_output() const override { return true; }
 
    private:
     kern::RowAct act_;

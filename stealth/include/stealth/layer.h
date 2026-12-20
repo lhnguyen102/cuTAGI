@@ -58,6 +58,11 @@ class Layer {
     }
 
     virtual std::vector<Param*> params() { return {}; }
+
+    // Whether Saved points to the input or the output edges. A plan keeps
+    // those edges unchanged until this layer has run backward.
+    virtual bool saves_input() const { return true; }
+    virtual bool saves_output() const { return false; }
 };
 
 }  // namespace stealth

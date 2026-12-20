@@ -1,3 +1,5 @@
+import functools
+
 import cutagi_stealth
 import numpy as np
 
@@ -5,13 +7,29 @@ from pytagi.stealth.moments import Moments, MomentsDelta
 from pytagi.stealth.observation import ObservationModel
 
 
+def _trace_chain(layers, input_shapes):
+    """Records the layers as a chain on one input of input_shapes[0]."""
+    tracer = cutagi_stealth.Tracer()
+    edge = tracer.input(input_shapes[0])
+    for layer in layers:
+        edge = tracer.call(layer, [edge])
+    tracer.output(edge)
+    return tracer.finish()
+
+
 class Sequential:
-    """A chain of layers: the output of each is the input of the next."""
+    """A chain of layers: the output of each is the input of the next.
+
+    The first call for an input shape, in train or eval mode, traces the chain
+    and plans its buffers; later calls with the same shape and mode reuse the
+    plan.
+    """
 
     def __init__(self, *layers):
         self.layers = layers
+        cpp_layers = [layer._cpp_backend for layer in layers]
         self._cpp_backend = cutagi_stealth.Net(
-            [layer._cpp_backend for layer in layers]
+            cpp_layers, functools.partial(_trace_chain, cpp_layers)
         )
         self._device = "cpu"
         self._output_shape = None
@@ -26,6 +44,15 @@ class Sequential:
         """ "cpu" or "cuda": where the parameters are."""
         return self._device
 
+    def train(self):
+        """Forward passes from now on are for training. The default."""
+        self._cpp_backend.train()
+
+    def eval(self):
+        """Forward passes from now on are for evaluation: no observe,
+        set_delta_z or backward after them, and they keep fewer buffers."""
+        self._cpp_backend.eval()
+
     def __call__(
         self, mu_x: np.ndarray, var_x: np.ndarray | None = None
     ) -> Moments:
@@ -38,6 +65,17 @@ class Sequential:
     def output_shape(self) -> tuple[int, ...] | None:
         """Shape of the output of the last forward pass."""
         return self._output_shape
+
+    @property
+    def debug_plan_builds(self) -> int:
+        """Number of plans traced and built so far."""
+        return self._cpp_backend.debug_plan_builds
+
+    @property
+    def debug_buffer_bytes(self) -> int:
+        """Bytes of the buffers that hold the edges between layers and their
+        deltas, shared by all plans."""
+        return self._cpp_backend.debug_buffer_bytes
 
     @property
     def output_z_buffer(self) -> "Sequential":

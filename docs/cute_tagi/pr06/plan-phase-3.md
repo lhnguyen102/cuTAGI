@@ -4,6 +4,9 @@ design: sec 5.6 (graph), 5.8 (shims), 9 (V2) · depends: pr06.2 · branch: cute/
 
 ## Changes from earlier PRs
 - C17: params after a step use assert_v3_param_close: rtol 1e-4 of before and of the delta
+- C25: a plan frees an edge after its last reader (an act input, any edge in eval) and later
+  deltas reuse its slot. inspect needs those edges kept: e.g. a PlanKey bit that keeps every
+  edge to the end
 
 ## Objective
 users can see the traced graph and read any node's moments, and old scripts using

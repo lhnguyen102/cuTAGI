@@ -1,4 +1,4 @@
-// cutagi_stealth.Net and the parameter access every layer has.
+// cutagi_stealth.Net, Tracer and the parameter access every layer has.
 #include "stealth/net.h"
 
 #include <pybind11/pybind11.h>
@@ -50,7 +50,21 @@ std::pair<Array, Array> forward(Net& net, const Array& mu_x,
         require_shape(*var_x, shape, "var_x");
     }
     return to_numpy(
+        net.provider(),
         net.forward(mu_x.data(), var_x ? var_x->data() : nullptr, shape));
+}
+
+std::unique_ptr<Net> make_net(std::vector<std::shared_ptr<Layer>> layers,
+                              const py::function& trace) {
+    return std::make_unique<Net>(
+        std::move(layers), [trace](const std::vector<Shape>& inputs) {
+            py::list shapes;
+            for (const Shape& shape : inputs) {
+                shapes.append(py::tuple(py::cast(
+                    std::vector<int>(shape.dims, shape.dims + shape.rank))));
+            }
+            return trace(shapes).cast<Tape>();
+        });
 }
 
 void set_delta_z(Net& net, const Array& dmu_z, const Array& dvar_z) {
@@ -93,19 +107,39 @@ void bind_net(py::module_& m) {
             return to_numpy(param_named(layer, name).delta);
         });
 
+    py::class_<Tape>(m, "Tape");
+
+    py::class_<Tracer>(m, "Tracer")
+        .def(py::init<>())
+        .def("input",
+             [](Tracer& tracer, const std::vector<int>& shape) {
+                 return tracer.input(shape_from(shape));
+             })
+        .def("call", &Tracer::call)
+        .def("output", &Tracer::output)
+        .def("finish", &Tracer::finish);
+
     py::class_<Net>(m, "Net")
-        .def(py::init<std::vector<std::shared_ptr<Layer>>>())
+        .def(py::init(&make_net))
         .def("to_device",
              [](Net& net, const std::string& device) {
                  net.to(provider_for(device));
              })
+        .def("train", &Net::train)
+        .def("eval", &Net::eval)
         .def_readwrite("input_state_update", &Net::input_state_update)
+        .def_property_readonly("debug_plan_builds", &Net::debug_plan_builds)
+        .def_property_readonly("debug_buffer_bytes", &Net::debug_buffer_bytes)
         .def("forward", &forward)
         .def("observe", &Net::observe)
         .def("set_delta_z", &set_delta_z)
         .def("backward", &Net::backward)
         .def("input_delta",
-             [](const Net& net) { return to_numpy(net.input_delta()); })
+             [](const Net& net) {
+                 const MomentsDelta delta = net.input_delta();
+                 return to_numpy(net.provider(),
+                                 {delta.dmu, delta.dvar, nullptr, delta.shape});
+             })
         .def("step", &Net::step)
         .def("set_cap_factor", &Net::set_cap_factor)
         .def("set_var_decay", &Net::set_var_decay)

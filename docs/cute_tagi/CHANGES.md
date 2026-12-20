@@ -24,6 +24,28 @@ edited: files changed (design sections, phase files)
 
 ## Entries
 
+### C25  2026-12-20  found in pr06.1  ->  affects pr06 (phases 2, 3), pr07 (phase 2), pr08 (phase 3), pr09 (phase 2)
+what:   PlanKey = (input shapes, train); pr08.3 adds sparse. net.train() / net.eval() exist
+        from pr06.1 (planned in pr07.2; Ctx.train stays there). an eval plan is forward only:
+        no deltas, edges freed after their last reader; observe, set_delta_z, backward after
+        an eval forward raise (D25, closes Q2). Layer::saves_input() (default true) /
+        saves_output() (default false) tell the plan which edges a Saved points to (C11, C20).
+        Net(layers, trace): trace = TraceFn (input shapes -> Tape), from Python; layers own the
+        params. Net owns one BufferPool (slots) shared by all its plans; Saved per node lives in
+        the Plan. the net-input delta is a Net buffer outside the pool. Saved edges and output
+        deltas live to the end of the plan, so backward can run twice. Plan::build(Tape,
+        PlanKey) takes no Ctx; it throws on fan-out until pr06.2. Net::to clears the plans.
+        Workspace unchanged (one per Net, C11). net.debug_buffer_bytes = pool bytes.
+        Net::forward returns a Moments view into the pool, input_delta a MomentsDelta.
+        an edge gives up its slot after its last reader, so pr06.3 inspect needs a keep rule
+why:    test_sequential sets input_state_update between forward and backward and calls
+        backward twice, and pr03-pr05 tests stay unedited; with the input delta in the pool
+        the MNIST MLP took more than the chain. legacy allocates no delta buffers in eval.
+        one pool per plan would multiply memory by the keys (train, last batch, eval).
+        peak bytes: pr06/results.md
+edited: 2026-12-13_design.md D25, sec 3, 5.5, 5.6, 5.8, 12; pr06/plan-phase-{2,3}.md,
+        pr07/plan-phase-2.md, pr08/plan-phase-3.md, pr09/plan-phase-2.md
+
 ### C24  2026-12-20  found in pr05.3  ->  affects pr05 (phase 3), pr06-pr08, pr10 (phases 2, 3), pr11 (phase 2), pr12 (phase 2), pr13 (phase 1)
 what:   the V4 / O8 copies of the example loops change the import and the forward pass:
         stealth net(x) takes x shaped (rows, in) and returns Moments, so the copies call

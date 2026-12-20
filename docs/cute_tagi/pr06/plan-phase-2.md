@@ -6,6 +6,13 @@ design: sec 5.4, 5.8, D6, D21 · depends: pr06.1 · branch: cute/pr06
 C22: an ObservationModel adapter holds its y; Net::observe(model) takes one readout. several
 readouts: Net::observe(list of (readout, model)); Python net.observe({out: (y, model)}) builds
 each adapter from its y
+C25: Module traces through Net's TraceFn (input shapes -> Tape), as Sequential's _trace_chain
+does. Plan::build throws on fan-out and Net::plan_for requires one input and one output: lift
+both here. a delta read by several nodes (or by a node and the caller) lives from the first
+consumer's backward to the writer's. net-input deltas are Net buffers outside the pool, one per
+input, passed to Plan::backward. Plan::backward skips a node whose output has no delta,
+param_delta too: a Module node that nothing reads would keep a stale param delta; zero it or
+reject such a trace
 
 ## Objective
 users write PyTorch-style forward() with skips and several outputs; backward sums fan-out deltas
