@@ -69,6 +69,17 @@ const MomentsBuffer& Net::forward(const float* mu_x, const float* var_x,
     return moments_.back();
 }
 
+void Net::observe(const ObservationModel& model) {
+    if (!has_output_) {
+        throw std::runtime_error("Net::observe: call forward first");
+    }
+    has_delta_z_ = false;
+    deltas_.back().reserve(provider_, moments_.back().shape());
+    Ctx ctx = this->ctx();
+    model.delta(ctx, moments_.back().as_moments(), deltas_.back().as_delta());
+    has_delta_z_ = true;
+}
+
 void Net::set_delta_z(const float* dmu_z, const float* dvar_z,
                       const Shape& shape) {
     if (!has_output_) {
@@ -85,7 +96,8 @@ void Net::set_delta_z(const float* dmu_z, const float* dvar_z,
 
 void Net::backward() {
     if (!has_delta_z_) {
-        throw std::runtime_error("Net::backward: call set_delta_z first");
+        throw std::runtime_error(
+            "Net::backward: call observe or set_delta_z first");
     }
     require_params_here();
     Ctx ctx = this->ctx();

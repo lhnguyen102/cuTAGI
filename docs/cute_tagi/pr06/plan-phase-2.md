@@ -3,7 +3,9 @@
 design: sec 5.4, 5.8, D6, D21 · depends: pr06.1 · branch: cute/pr06
 
 ## Changes from earlier PRs
-none
+C22: an ObservationModel adapter holds its y; Net::observe(model) takes one readout. several
+readouts: Net::observe(list of (readout, model)); Python net.observe({out: (y, model)}) builds
+each adapter from its y
 
 ## Objective
 users write PyTorch-style forward() with skips and several outputs; backward sums fan-out deltas

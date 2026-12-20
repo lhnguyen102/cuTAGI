@@ -3,7 +3,8 @@
 design: sec 5.7, 5.8 (shims), 9 (V4) · depends: pr05.2 · branch: cute/pr05
 
 ## Changes from earlier PRs
-none
+C22: observe takes y and var_obs in the shape of the output; legacy scripts pass them flat, so
+the shim reshapes them to the output shape (update_heteros: last dimension halved)
 
 ## Objective
 an old training script runs on stealth unchanged except the import, and reaches the legacy

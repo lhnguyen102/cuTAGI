@@ -175,3 +175,15 @@ def closed_form_var_atol(var_in):
     """var = var_in g(mu / sqrt(var_in)) with g of size <= 1, so float32
     rounds it to ACT_ATOL var_in."""
     return ACT_ATOL * np.asarray(var_in, dtype=np.float64)
+
+
+# Design sec 9, O1-O6: an output delta is a few float32 operations on the
+# output moments and the observation.
+OBS_RTOL = 1e-6
+
+
+def assert_obs_delta_close(new, ref):
+    """new, ref: (dmu, dvar) output deltas. A delta of 0 must be exact."""
+    for name, i in [("dmu", 0), ("dvar", 1)]:
+        ref64 = np.asarray(ref[i], dtype=np.float64)
+        _assert_within(new[i], ref64, OBS_RTOL * np.abs(ref64), name)

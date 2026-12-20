@@ -74,12 +74,8 @@ py::dict state_dict(const Net& net) {
 void load_state_dict(Net& net, const py::dict& state_dict) {
     StateDict tensors;
     for (const auto& [key, value] : state_dict) {
-        const auto values = value.cast<Array>();
-        tensors.emplace_back(
-            key.cast<std::string>(),
-            HostTensor{shape_of(values),
-                       std::vector<float>(values.data(),
-                                          values.data() + values.size())});
+        tensors.emplace_back(key.cast<std::string>(),
+                             host_tensor(value.cast<Array>()));
     }
     net.load_state_dict(tensors);
 }
@@ -105,6 +101,7 @@ void bind_net(py::module_& m) {
              })
         .def_readwrite("input_state_update", &Net::input_state_update)
         .def("forward", &forward)
+        .def("observe", &Net::observe)
         .def("set_delta_z", &set_delta_z)
         .def("backward", &Net::backward)
         .def("input_delta",

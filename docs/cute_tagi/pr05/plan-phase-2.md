@@ -3,7 +3,8 @@
 design: sec 5.7 (hrc), ADR 0001 (1-based unit ids) · depends: pr05.1 · branch: cute/pr05
 
 ## Changes from earlier PRs
-none
+C22: the C++ adapter holds its observation, so Hrc(tree, labels) is built per observe from
+Python `ObservationModel.hrc(tree)`; delta(Ctx, out, d); kernels next to kern/observation.h
 
 ## Objective
 hierarchical softmax observation runs on the GPU from labels, removing the 19 ms/iter CPU
@@ -11,7 +12,7 @@ label_to_obs, with the same path units and deltas as legacy.
 
 ## Scope
 in:
-- Hrc(tree) adapter: labels -> path unit indices + observations on GPU (1-based ids, as legacy);
+- Hrc(tree, labels) adapter (C22): labels -> path unit indices + observations on GPU (1-based ids, as legacy);
   gaussian delta on the path units only
 - `model.indices(y)` for set_output_indices (used by sparse readout in pr08.3)
 out: sparse readout itself (pr08.3)

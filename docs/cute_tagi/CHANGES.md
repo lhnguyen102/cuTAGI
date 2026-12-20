@@ -24,6 +24,25 @@ edited: files changed (design sections, phase files)
 
 ## Entries
 
+### C22  2026-12-20  found in pr05.1  ->  affects pr05 (phases 2, 3), pr06 (phase 2)
+what:   ObservationModel::delta(Ctx, out, dout): an adapter holds its observation as host
+        arrays, Gaussian(y, var_obs), Heteroscedastic(y), FromGrad(grad, fisher), and copies
+        them to the provider in delta. Net::observe(model). Python ObservationModel.gaussian(var),
+        heteroscedastic(), from_grad(grad, fisher) build the adapter from y in
+        net.observe(y, model); from_grad takes y = None. y and the arrays have the shape of the
+        output (heteroscedastic y: last dimension halved). kernels kern::observe_gaussian,
+        observe_heteroscedastic, observe_from_grad (kern/observation.h). HostTensor moved to
+        buffer.h. legacy deltas equal stealth's with legacy jcb = 1: the act of the output
+        applies its jcb in backward. kern/cuda/observation.cu is compiled with --fmad=false
+why:    each model reads other arrays (y and R, y, g and P) and from_grad has no y, so the
+        adapter owns them, not the Net. legacy update_heteros forms the noise delta as
+        (post - prior) / var in float32, ported unchanged; with FMA contraction cuda was 2.6e-6
+        rel off legacy cpu (O2 gate 1e-6). without it stealth cpu and cuda are bit-equal to
+        legacy cpu (gaussian, heteroscedastic, 500 seeds). the formula is up to 1.6% off
+        float64 (LEGACY_DIFFS.md). each observe allocates and copies its arrays: pr12 work
+edited: 2026-12-13_design.md sec 4, 5.2, 5.7, 5.8; pr05/plan-phase-{2,3}.md,
+        pr06/plan-phase-2.md
+
 ### C21  2026-12-20  found in pr04.3  ->  affects pr04 (phase 3), pr07 (phase 2), pr08 (phase 1)
 what:   kern::cpu row sums accumulate in double; kern::cuda sums a row with one block and a
         fixed-order block_reduce (src/kern/cuda/reduce.cu), so both are deterministic.

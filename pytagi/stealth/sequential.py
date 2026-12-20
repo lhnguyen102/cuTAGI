@@ -2,6 +2,7 @@ import cutagi_stealth
 import numpy as np
 
 from pytagi.stealth.moments import Moments, MomentsDelta
+from pytagi.stealth.observation import ObservationModel
 
 
 class Sequential:
@@ -31,6 +32,11 @@ class Sequential:
     @input_state_update.setter
     def input_state_update(self, value: bool):
         self._cpp_backend.input_state_update = value
+
+    def observe(self, y: np.ndarray | None, model: ObservationModel):
+        """Sets the output delta of the last forward pass from an observation
+        y of the output, as model describes it."""
+        self._cpp_backend.observe(model._make(y))
 
     def set_delta_z(self, delta_mu: np.ndarray, delta_var: np.ndarray):
         """Sets the output delta of the last forward pass, in its shape."""

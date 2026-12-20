@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <vector>
 
 #include "stealth/kern/provider.h"
 #include "stealth/moments.h"
@@ -11,6 +12,12 @@ namespace stealth {
 struct FreeFloats {
     kern::Provider provider = kern::Provider::kCpu;
     void operator()(float* data) const;
+};
+
+// A row-major tensor in host memory.
+struct HostTensor {
+    Shape shape;
+    std::vector<float> values;
 };
 
 // Floats in the memory that the kernels of `provider` use. They start as zero.
