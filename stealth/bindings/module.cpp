@@ -8,6 +8,7 @@ namespace stealth {
 void bind_kern(pybind11::module_& m);
 void bind_net(pybind11::module_& m);
 void bind_linear(pybind11::module_& m);
+void bind_act(pybind11::module_& m);
 }  // namespace stealth
 
 PYBIND11_MODULE(cutagi_stealth, m) {
@@ -17,4 +18,5 @@ PYBIND11_MODULE(cutagi_stealth, m) {
     stealth::bind_kern(m);
     stealth::bind_net(m);
     stealth::bind_linear(m);
+    stealth::bind_act(m);
 }

@@ -1,6 +1,8 @@
 #pragma once
 
+#include "stealth/kern/elementwise.h"
 #include "stealth/kern/moment_gemm.h"
+#include "stealth/kern/reduce.h"
 #include "stealth/kern/update.h"
 
 namespace stealth::kern {
@@ -49,6 +51,32 @@ inline void update_param(Provider provider, const Moments& param,
     provider == Provider::kCuda
         ? cuda::update_param(param, delta, cap_factor, var_factor, stream)
         : cpu::update_param(param, delta, cap_factor, var_factor);
+}
+
+inline void act_fwd(Provider provider, Act act, const Moments& in,
+                    const Moments& out, float* jcb, Stream stream) {
+    provider == Provider::kCuda ? cuda::act_fwd(act, in, out, jcb, stream)
+                                : cpu::act_fwd(act, in, out, jcb);
+}
+
+inline void act_bwd(Provider provider, const MomentsDelta& dout,
+                    const float* jcb, const MomentsDelta& din, Stream stream) {
+    provider == Provider::kCuda ? cuda::act_bwd(dout, jcb, din, stream)
+                                : cpu::act_bwd(dout, jcb, din);
+}
+
+inline void row_act_fwd(Provider provider, RowAct act, const Moments& in,
+                        const Moments& out, float* rho, Stream stream) {
+    provider == Provider::kCuda ? cuda::row_act_fwd(act, in, out, rho, stream)
+                                : cpu::row_act_fwd(act, in, out, rho);
+}
+
+inline void row_act_bwd(Provider provider, const MomentsDelta& dout,
+                        const float* mu_out, const float* rho,
+                        const MomentsDelta& din, Stream stream) {
+    provider == Provider::kCuda
+        ? cuda::row_act_bwd(dout, mu_out, rho, din, stream)
+        : cpu::row_act_bwd(dout, mu_out, rho, din);
 }
 
 }  // namespace stealth::kern

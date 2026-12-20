@@ -6,7 +6,7 @@ from test.stealth.legacy_map import copy_linear_params, legacy_linear_params
 from test.stealth.operands import Operands, assert_params_after_step_close
 from test.stealth.ref64 import linear as ref64
 from test.stealth.ref64 import update as ref64_update
-from test.stealth.tolerance import V3_RTOL
+from test.stealth.tolerance import assert_v3_param_close
 from types import SimpleNamespace
 
 import numpy as np
@@ -125,11 +125,8 @@ class V3LinearTests:
                     gate_operands[i], before[i], new[i], ref[i]
                 )
             for name, j in [("weight", 0), ("bias", 1)]:
-                for moment, k in [("mu", 0), ("var", 1)]:
-                    with self.subTest(layer=i, param=name, moment=moment):
-                        np.testing.assert_allclose(
-                            new[i][j][k], legacy[i][j][k], rtol=V3_RTOL, atol=0
-                        )
+                with self.subTest(layer=i, param=name):
+                    assert_v3_param_close(before[i][j], new[i][j], legacy[i][j])
 
     def test_ten_steps_keep_moments_finite_and_variances_positive(self):
         """Output moments of each forward and params after each step."""

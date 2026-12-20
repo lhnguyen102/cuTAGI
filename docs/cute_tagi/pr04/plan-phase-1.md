@@ -5,6 +5,11 @@ design: sec 2 (own Jacobian), 1 (scope) · depends: pr03 · branch: cute/pr04
 ## Changes from earlier PRs
 - C11: Saved holds a view of the input, no copy. add jcb to Saved as memory it owns
 
+## Changes found here
+- C16: act fwd gate assert_act_close (jcb atol 1e-6, var atol from it)
+- C17: V3 params gate assert_v3_param_close (rtol 1e-4 of before and of the delta)
+- C18: one C++ layer ElementwiseAct(kern::Act), formulas in src/kern/act_math.h
+
 ## Objective
 the 5 elementwise activations work under the new rule (each layer applies its own jcb), and a
 real MNIST MLP train step matches legacy.
@@ -21,17 +26,24 @@ out: fusion into the GEMM epilogue (pr12.1), mixture acts (phase 2), row-wise ac
 ```
 stealth/
 ├── include/stealth/
-│   ├── kern/elementwise.h           NEW
-│   └── layers/act.h                 NEW
+│   ├── kern/elementwise.h           NEW  kern::Act, act_fwd, act_bwd
+│   ├── kern/provider.h              + act_fwd, act_bwd
+│   ├── buffer.h                     + Buffer::reserve
+│   ├── layer.h                      + Saved.jcb
+│   └── layers/act.h                 NEW  ElementwiseAct (C18)
 ├── src/
+│   ├── kern/act_math.h              NEW  formulas shared by cpu and cuda
 │   ├── kern/cpu/elementwise.cpp     NEW
 │   ├── kern/cuda/elementwise.cu     NEW
-│   └── layers/act.cpp               NEW  ReLU LeakyReLU Sigmoid Tanh Softplus
+│   └── layers/act.cpp               NEW
 └── bindings/act.cpp                 NEW
-pytagi/stealth/activation.py         NEW
+pytagi/stealth/activation.py         NEW  ReLU LeakyReLU Sigmoid Tanh Softplus
 test/stealth/
+├── tolerance.py                     + assert_act_close (C16), assert_v3_param_close (C17)
+├── LEGACY_DIFFS.md                  + CPU LeakyReLU, Softplus binding and precision
 ├── ref64/act.py                     NEW
 ├── layers/test_act_elementwise.py   NEW
+├── nets/test_v3_linear.py           uses assert_v3_param_close
 └── nets/test_v3_mnist_mlp.py        NEW
 ```
 
@@ -55,6 +67,6 @@ test/stealth/nets/test_v3_mnist_mlp.py
 source ~/miniconda3/etc/profile.d/conda.sh && conda activate pytagi2
 export LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libstdc++.so.6
 bash scripts/compile.sh Release
-python -m test.stealth.main -k "act_elementwise or v3"
+python -m test.stealth.main -k act_elementwise -k v3
 python -m test.py_unit.main && ./build/run_tests      # legacy, same pass count as base
 ```

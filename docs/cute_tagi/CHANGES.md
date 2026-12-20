@@ -24,6 +24,81 @@ edited: files changed (design sections, phase files)
 
 ## Entries
 
+### C21  2026-12-20  found in pr04.3  ->  affects pr04 (phase 3), pr07 (phase 2), pr08 (phase 1)
+what:   kern::cpu row sums accumulate in double; kern::cuda sums a row with one block and a
+        fixed-order block_reduce (src/kern/cuda/reduce.cu), so both are deterministic.
+        row act gate (assert_row_act_close, assert_row_delta_close): rtol 1e-5 + 1e-6 sqrt(cols)
+        relative to the output; the delta atol is that rtol of rho_j max|dmu_out| (rho_j^2
+        for dvar) + the float32 underflow 1.2e-38. Remax vs ref64 and legacy also allows
+        2 x the measured relative error of the MixtureReLU (mu + var) of each library
+        (remax_inherited_rtol): it was 1.35 x at most. replaces C19's "vs ref64 keep D2"
+why:    a float sum in index order over a 50267-wide row: Remax rows summed to 0.99988, var
+        off by 2.8e-4. MixtureReLU var is 2.3e-4 off ref64 in its tail (mu -3.5, var 0.75:
+        a^2 cancellation inside C19's atol), and Remax takes log moments of it, so "vs ref64
+        keep D2" (C19) did not hold. a C19-atol bound instead would allow 100% at the 1e-6
+        floor
+edited: 2026-12-13_design.md sec 9; pr04/plan-phase-3.md, pr07/plan-phase-2.md,
+        pr08/plan-phase-1.md
+
+### C20  2026-12-20  found in pr04.3  ->  affects pr04 (phase 3), pr06 (phase 1), pr09 (phase 1)
+what:   Softmax, Remax, ClosedFormSoftmax backward = expected row Jacobian
+        J = (I - mu_out 1^T) diag(rho) (D24), O(cols) per row, not legacy's diagonal jcb.
+        rho = mu_out (Softmax, ClosedFormSoftmax: the note's log-normal "MM-Softmax", sec 3),
+        P(z > 0) / E[sum M] (Remax). one C++ layer
+        RowwiseAct(kern::RowAct), kern::row_act_fwd / row_act_bwd (kern/reduce.h). Saved gets
+        `output` (points to the output edge, as input, C11); Saved.jcb holds rho.
+        legacy compared on fwd mu, var only; input delta vs ref64 only (+ dense J check, 1^T J
+        = 0). forward math as legacy (Ha): Softmax var (p (1 - p))^2 (var + var at the row's
+        first max); ClosedFormSoftmax with legacy CUDA's floors, mu in [1e-5, 1], var >= 1e-5
+why:    Ha chose the full row Jacobian (Goulet, Nguyen, Florensa-Montilla 2026, "Low-rank Stein
+        Jacobians for normalization layers", eq. 4, 5, 7). backward reads mu_out of every
+        element of the row, which Saved did not keep. legacy CPU and CUDA ClosedFormSoftmax
+        differ (CUDA floors), legacy CUDA Softmax picks the wrong max (LEGACY_DIFFS.md)
+edited: 2026-12-13_design.md D24, sec 1, 5.2, 5.5, 9; pr04/plan-phase-3.md,
+        pr06/plan-phase-1.md, pr09/plan-phase-1.md
+
+### C19  2026-12-20  found in pr04.2  ->  affects pr04 (phases 2, 3), pr12 (phase 1)
+what:   act_at(act, mu, var, index) returns (mu, var, jcb); EvenExp reads the parity of the
+        row-major index. the mixture acts are moments of a clamped normal (clamped_normal in
+        act_math.h), taken about the clamp point, standardized bounds capped at +-20 so var_in
+        0 gives the point-mass limit (legacy: finite too); the 1e-6 floors of legacy CPU kept.
+        gate assert_act_close(new, ref, var_atol, mu_atol): vs ref64 mu, jcb rtol 1e-5 + atol
+        1e-6, var rtol 1e-5 + atol 1e-6 var_in. vs legacy var atol 1e-6 ((|mu_in| + 1)^2 +
+        var_in), 2.9e-5 at mu 4, var 4, so it checks little where the output is floored;
+        EvenExp 1e-6 mu_out^2; legacy CUDA MixtureSigmoid, MixtureTanh var not compared.
+        monte carlo gate: 3 standard errors + 1e-6 floor + 1e-6 rounding (the standard error
+        is 0 where every sample is the same)
+why:    legacy var = E[a^2] - E[a]^2 in float32: rel error 1.7e-3 (MixtureReLU, mu 3, var 2.4e-4),
+        0.21 (MixtureSigmoid), 0.61 (MixtureTanh near the floor); EvenExp expf(var) - 1: 1.2e-4
+        at var 1e-4. legacy CUDA MixtureSigmoid, MixtureTanh var are wrong (LEGACY_DIFFS.md).
+        "3-way within D2" holds for mu, jcb and the input delta, not for the legacy var.
+        legacy Remax calls mixture_relu_mean_var, so pr04.3 meets the same legacy var precision
+edited: 2026-12-13_design.md sec 5.2, 9; pr04/plan-phase-{2,3}.md, pr12/plan-phase-1.md
+
+### C18  2026-12-20  found in pr04.1  ->  affects pr04 (phase 2)
+what:   one C++ layer ElementwiseAct(kern::Act) for the 5 acts; Python keeps a class each.
+        kern::act_fwd(Act, in, out, jcb) / act_bwd(dout, jcb, din); the formulas sit once in
+        src/kern/act_math.h for both adapters. Saved.jcb is a Buffer the layer reserves
+        (Buffer::reserve). LeakyReLU slope fixed at 0.1 as legacy. Softplus = log1pf(expf(x))
+        (legacy: logf(1 + expf(x)), rel error 0.17 at x = -15; LEGACY_DIFFS.md)
+why:    the 5 acts differ by one formula; a class each would repeat forward/backward 5 times
+edited: 2026-12-13_design.md sec 5.2, 5.5; pr04/plan-phase-2.md
+
+### C17  2026-12-20  found in pr04.1  ->  affects pr06 (phase 3), pr07 (phase 3), pr11 (phase 2)
+what:   V2/V3 "params rtol 1e-4 vs legacy" = assert_v3_param_close: rtol 1e-4 of |before| +
+        |delta|, not of the value after the step. test_v3_linear uses it too
+why:    MNIST MLP on CUDA: 2 of 78400 first-layer weight means end near 1.3e-6 after the step;
+        cuBLAS (legacy) and CuTe add in another order: abs diff 2.3e-10, rel 1.7e-4
+edited: 2026-12-13_design.md sec 9; pr06/plan-phase-3.md, pr07/plan-phase-3.md,
+        pr11/plan-phase-2.md
+
+### C16  2026-12-20  found in pr04.1  ->  affects pr04 (phase 2)
+what:   elementwise act fwd gate (assert_act_close): mu rtol 1e-5; jcb rtol 1e-5 + atol 1e-6;
+        var rtol 1e-5 + atol 2 |jcb| 1e-6 var_in
+why:    tanh jcb = 1 - t^2 cancels: float32 error is ~1e-7 absolute. pure rtol 1e-5 failed
+        4 of 1920 var vs ref64 (rel 1.7e-5 at |x| ~ 3), the same on legacy and stealth
+edited: 2026-12-13_design.md sec 9; pr04/plan-phase-2.md
+
 ### C15  2026-12-20  found in pr03.2  ->  affects pr03 (phase 3), pr07 (phases 1, 2), pr08 (phase 2), pr10 (phases 1, 2), pr11 (phase 1)
 what:   with no set_cap_factor, step clips with legacy's batch rule: 0.1 for 1 sample, 2 below
         256, 3 from 256 (update::default_cap_factor). Net counts the rows of each layer's

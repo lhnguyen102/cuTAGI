@@ -21,9 +21,13 @@ struct Ctx {
 };
 
 // What backward and param_delta read from the forward pass. The caller keeps
-// these tensors unchanged until then.
+// input and output unchanged until then.
 struct Saved {
     Moments input;
+    Moments output;
+    // One float per input element: the jcb of an elementwise act, rho of a
+    // row act (kern/reduce.h).
+    Buffer jcb;
 };
 
 // A learnable tensor with its PyTorch name and shape.
