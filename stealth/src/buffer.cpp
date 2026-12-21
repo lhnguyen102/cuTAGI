@@ -89,22 +89,30 @@ MomentsDelta MomentsBuffer::as_delta() const {
     return {x.mu, x.var, x.shape};
 }
 
-void MomentsBuffer::copy_from_host(const float* host_mu,
-                                   const float* host_var) {
-    const Moments x = as_moments();
-    stealth::copy_from_host(data_.provider(), x.mu, host_mu, shape_.size());
+void copy_from_host(kern::Provider provider, const Moments& dst,
+                    const float* host_mu, const float* host_var) {
+    const size_t size = dst.shape.size();
+    copy_from_host(provider, dst.mu, host_mu, size);
     if (host_var != nullptr) {
-        stealth::copy_from_host(data_.provider(), x.var, host_var,
-                                shape_.size());
+        copy_from_host(provider, dst.var, host_var, size);
     } else {
-        fill_zero(data_.provider(), x.var, shape_.size());
+        fill_zero(provider, dst.var, size);
     }
 }
 
+void copy_to_host(kern::Provider provider, float* host_mu, float* host_var,
+                  const Moments& src) {
+    copy_to_host(provider, host_mu, src.mu, src.shape.size());
+    copy_to_host(provider, host_var, src.var, src.shape.size());
+}
+
+void MomentsBuffer::copy_from_host(const float* host_mu,
+                                   const float* host_var) {
+    stealth::copy_from_host(provider(), as_moments(), host_mu, host_var);
+}
+
 void MomentsBuffer::copy_to_host(float* host_mu, float* host_var) const {
-    const Moments x = as_moments();
-    stealth::copy_to_host(data_.provider(), host_mu, x.mu, shape_.size());
-    stealth::copy_to_host(data_.provider(), host_var, x.var, shape_.size());
+    stealth::copy_to_host(provider(), host_mu, host_var, as_moments());
 }
 
 MomentsBuffer MomentsBuffer::copy_to(kern::Provider provider) const {

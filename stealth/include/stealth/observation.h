@@ -9,7 +9,7 @@
 namespace stealth {
 
 // What was observed of a net's output and how: writes the delta of the
-// output, the Kalman gain times the innovation (design 5.7). The act of the
+// output, the Kalman gain times the innovation. The act of the
 // output applies its own jcb in backward. An element whose delta is not
 // finite, or whose observation is NaN, gets 0.
 class ObservationModel {

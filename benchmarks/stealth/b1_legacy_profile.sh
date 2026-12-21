@@ -1,6 +1,6 @@
 #!/bin/bash
-# B1 legacy profile (docs/cute_tagi/pr01/plan-phase-3.md): ms/iter from a plain
-# run, kernel breakdown and GPU busy time from an nsys run, per workload.
+# Profile of the legacy train step: ms/iter from a plain run, kernel breakdown
+# and GPU busy time from an nsys run, per workload.
 # Run from the repository root with the build on the path; writes out/b1/.
 set -euo pipefail
 

@@ -3,12 +3,18 @@
 design: sec 2 (fused jcb), 5.2 (GemmEpi), 5.6 (passes), 11.3 · depends: pr07, pr09 · branch: cute/pr12
 
 ## Changes from earlier PRs
+- C27: the kernel column of net.graph() is Plan::kernel(node); return "fused into #n" there. a
+  plan with keep_edges must not fuse away an edge that inspect reads
 - C4: B1 = benchmarks/stealth/b1_legacy_step.py workloads (ResNet-18 from tagi_resnet_model,
   TAGI_FNN MLP, B=128, random batches, 10 + 50 steps); time the stealth nets on the same inputs
 - C8: the tuner picks cuBLAS for most large GEMMs. the fused act must also run there:
   finish_parts in moment_gemm.cu is its epilogue (bias, var scale)
 - C19: the epilogue calls act_at(act, mu, var, index) from src/kern/act_math.h; index = row-major
   index of the output (EvenExp reads its parity), var out comes from act_at
+- C26: primitives copy where pr06.2 left them simple: cat copies its inputs (producers could
+  write into its slices), view backward copies the delta (Reshape: a copy; Slice: zero + copy
+  into the input delta), Add backward copies dout to both inputs, and a fan-out sum adds each
+  later reader's scratch slot. candidates for passes here or later; measure first
 
 ## Objective
 the Planner removes the separate activation and add passes by fusing them into the MomentGemm

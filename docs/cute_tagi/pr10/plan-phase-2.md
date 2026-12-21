@@ -3,6 +3,7 @@
 design: sec 7b (L3, L4, L6), 5.6, D22 · depends: pr10.1 · branch: cute/pr10
 
 ## Changes from earlier PRs
+- C27: every Layer implements repr() and kernel(saved), shown by net.graph()
 - C15: SLSTM and SLinear return the batch B from update_batch_size, as LSTM
 
 ## Objective

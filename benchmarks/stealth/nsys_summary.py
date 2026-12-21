@@ -1,4 +1,4 @@
-"""Print B1 tables: legacy GPU time per kernel group, in ms/iter and %.
+"""Print tables of legacy GPU time per kernel group, in ms/iter and %.
 
 Usage: python benchmarks/stealth/nsys_summary.py out/b1
 Reads <model>.sqlite (nsys export), <model>_timing.json (plain run) and

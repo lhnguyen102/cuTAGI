@@ -1,9 +1,9 @@
-"""O8 (design sec 9): examples/regression.py and regression_heteros.py on
+"""examples/regression.py and regression_heteros.py on
 both libraries. The stealth mean of test RMSE and log-likelihood over 5 seeds
 lies inside the legacy min-max band over the same seeds. Not each stealth
 seed: one seed matches legacy to 6e-8 relative (regression), so the seeds at
 the ends of the band sit on its edge; regression_heteros parts from legacy
-after 20 epochs, as legacy CPU and CUDA do (pr05/results.md).
+after 20 epochs, as legacy CPU and CUDA do.
 
 The training loops are those of the examples without the plots. The only
 line that differs between the libraries is the forward pass (predict).

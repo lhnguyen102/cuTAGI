@@ -14,8 +14,10 @@ dvar_in = (J^2)^T dvar_out.
 
 import cutagi_stealth
 
+from pytagi.stealth.module import Layer
 
-class _ElementwiseAct:
+
+class _ElementwiseAct(Layer):
     _act: cutagi_stealth.Act
 
     def __init__(self):
@@ -77,7 +79,7 @@ class EvenExp(_ElementwiseAct):
     _act = cutagi_stealth.Act.even_exp
 
 
-class _RowwiseAct:
+class _RowwiseAct(Layer):
     _act: cutagi_stealth.RowAct
 
     def __init__(self):

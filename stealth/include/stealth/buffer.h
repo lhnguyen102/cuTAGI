@@ -45,6 +45,11 @@ void copy_from_host(kern::Provider provider, float* dst, const float* host,
                     size_t num_floats);
 void copy_to_host(kern::Provider provider, float* host, const float* src,
                   size_t num_floats);
+// A null host_var means zero variance.
+void copy_from_host(kern::Provider provider, const Moments& dst,
+                    const float* host_mu, const float* host_var);
+void copy_to_host(kern::Provider provider, float* host_mu, float* host_var,
+                  const Moments& src);
 
 // Owns the two arrays of a Moments or of a MomentsDelta.
 class MomentsBuffer {

@@ -31,7 +31,7 @@ class StateDictTests:
 
     def test_torch_state_dict_round_trip(self):
         """A torch state_dict, mu = the torch parameter and var = 0, comes back
-        with the same keys and bytes (design sec 9, T2)."""
+        with the same keys and bytes."""
         torch.manual_seed(0)
         module = torch.nn.Sequential(
             torch.nn.Linear(5, 4), torch.nn.Linear(4, 3, bias=False)
@@ -47,7 +47,7 @@ class StateDictTests:
 
     def test_legacy_state_dict_gives_the_legacy_parameters(self):
         """A legacy state_dict gives the parameters that copy_linear_params
-        copies from the layers (design sec 9, T3)."""
+        copies from the layers."""
         pytagi.manual_seed(3)
         legacy_net = legacy_nn.Sequential(
             legacy_nn.Linear(5, 4), legacy_nn.Linear(4, 3, bias=False)

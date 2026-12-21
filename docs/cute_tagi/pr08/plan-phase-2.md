@@ -3,6 +3,7 @@
 design: sec 1, 5.5 (D12) · depends: pr08.1 · branch: cute/pr08
 
 ## Changes from earlier PRs
+- C27: every Layer implements repr() and kernel(saved), shown by net.graph()
 - C15: Embedding returns the batch B from update_batch_size (legacy: block_size), not B*T
 
 ## Objective

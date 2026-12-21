@@ -6,6 +6,7 @@
 #include "stealth/moments_view.h"
 #include "stealth/param_init.h"
 #include "stealth/tune/moment_gemm.h"
+#include "stealth/tune/registry.h"
 
 namespace stealth {
 namespace {
@@ -33,6 +34,16 @@ Linear::Linear(int in_size, int out_size, bool has_bias, float gain_weight,
     if (has_bias) {
         bias_ = make_param("bias", {1, {out_size}}, scale, gain_bias);
     }
+}
+
+std::string Linear::repr() const {
+    return "Linear(" + std::to_string(in_size_) + ", " +
+           std::to_string(out_size_) + ")";
+}
+
+std::string Linear::kernel(const Saved& saved) const {
+    return saved.fwd_cfg ? "moment_gemm_fwd " + tune::cfg_name(*saved.fwd_cfg)
+                         : "moment_gemm_fwd";
 }
 
 Shape Linear::out_shape(const std::vector<Shape>& in) const {
@@ -64,6 +75,9 @@ void Linear::forward(Ctx& ctx, const std::vector<Moments>& in,
     kern::moment_gemm_fwd(ctx.provider, x, weight, z, epi, cfg, ctx.workspace,
                           ctx.stream);
     saved.input = in[0];
+    if (ctx.provider == kern::Provider::kCuda) {
+        saved.fwd_cfg = cfg;
+    }
 }
 
 void Linear::backward(Ctx& ctx, const MomentsDelta& dout,

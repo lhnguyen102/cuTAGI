@@ -3,6 +3,7 @@
 design: sec 1, D13, D19 · depends: pr06 · branch: cute/pr08
 
 ## Changes from earlier PRs
+- C27: every Layer implements repr() and kernel(saved), shown by net.graph()
 - C21: reduce.cu has block_reduce (fixed order, one block per row) and reduce.cpp sums rows in
   double: reuse them for the row mean/var
 

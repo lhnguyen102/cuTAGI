@@ -3,7 +3,8 @@
 design: sec 7 (37-array table), 5.6 · depends: pr09.1 · branch: cute/pr09
 
 ## Changes from earlier PRs
-none
+- C25: net.debug_buffer_bytes = bytes of the edge / delta pool only. the memory report also
+  needs the Saved buffers each layer reserves (not in the pool); add them to the count
 
 ## Objective
 attention keeps only what backward needs between passes; everything else lives in the shared

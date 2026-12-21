@@ -1,16 +1,54 @@
 import unittest
 from test.stealth.devices import requires_cuda
+from test.stealth.legacy_map import copy_linear_params, legacy_linear_params
 from test.stealth.ref64 import observation as ref64_observation
-from test.stealth.tolerance import assert_obs_delta_close
+from test.stealth.tolerance import (
+    RTOL,
+    assert_obs_delta_close,
+    assert_step_close,
+)
 
 import cutagi
 import numpy as np
 
+import pytagi
 import pytagi.nn as legacy_nn
 from pytagi import Utils
-from pytagi.stealth import Linear, Moments, ObservationModel, Sequential
+from pytagi.stealth import (
+    Linear,
+    Module,
+    Moments,
+    ObservationModel,
+    ReLU,
+    Sequential,
+)
 
 SHAPE = (5, 13)
+
+
+class TwoReadouts(Module):
+    """A trunk Linear(6, 8) + ReLU read by one Linear head per size."""
+
+    def __init__(self, sizes):
+        self.trunk = Linear(6, 8)
+        self.relu = ReLU()
+        self.head_a, self.head_b = (Linear(8, size) for size in sizes)
+
+    @property
+    def heads(self):
+        return [self.head_a, self.head_b]
+
+    def params(self):
+        """(mu, var) of each weight and bias: trunk, head a, head b."""
+        return [
+            (param.mu, param.var)
+            for layer in [self.trunk, *self.heads]
+            for param in [layer.weight, layer.bias]
+        ]
+
+    def forward(self, x):
+        h = self.relu(self.trunk(x))
+        return self.head_a(h), self.head_b(h)
 
 
 def output_delta(device, out, observe):
@@ -156,7 +194,7 @@ class ObservationTests:
             )
 
     def test_one_step_with_positive_advantage_moves_policy_to_action(self):
-        """Design 5.7 PPO readouts, beta A r = 1, unclipped."""
+        """PPO readouts, beta A r = 1, unclipped."""
         rng = np.random.default_rng(4)
         x = rng.normal(size=(1, 6)).astype(np.float32)
         action, sigma2 = 2, 0.5
@@ -189,7 +227,7 @@ class ObservationTests:
         self.assertLess(abs(after - action).item(), abs(before - action).item())
 
     def test_negative_advantage_equals_gaussian_at_mirrored_action(self):
-        """Design 5.7: a continuous policy with A < 0 is observed at
+        """A continuous policy with A < 0 is observed at
         2 mu - a, R = sigma^2 / (beta |A| r)."""
         rng = np.random.default_rng(5)
         out = random_output(rng)
@@ -305,6 +343,73 @@ class ObservationTests:
         for name, (out, y, model) in cases.items():
             with self.subTest(name), self.assertRaises(ValueError):
                 observed_delta(self.device, out, y, model)
+
+    def test_o7_two_readouts_equal_one_concatenated_readout_of_legacy(self):
+        """Legacy has one readout: Linear(8, 5), whose rows are head a and
+        head b of stealth; its output delta, set with set_delta_z, is the
+        gaussian delta of the concatenated observations."""
+        batch_size, sizes = 4, [3, 2]
+        rng = np.random.default_rng(9)
+        x = rng.normal(size=(batch_size, 6)).astype(np.float32)
+        y = rng.normal(size=(batch_size, 5)).astype(np.float32)
+        var_obs = rng.uniform(0.1, 1.0, size=(batch_size, 5))
+        var_obs = var_obs.astype(np.float32)
+
+        pytagi.manual_seed(0)
+        legacy = legacy_nn.Sequential(
+            legacy_nn.Linear(6, 8), legacy_nn.ReLU(), legacy_nn.Linear(8, 5)
+        )
+        legacy.to_device(self.device)
+        legacy.preinit_layer()
+        net = TwoReadouts(sizes)
+        copy_linear_params(legacy.layers[0], net.trunk)
+        readout = legacy_linear_params(legacy.layers[2], (5, 8))
+        for head, rows in zip(net.heads, np.split(np.arange(5), [3])):
+            head.weight = Moments(*(m[rows] for m in readout[0]))
+            head.bias = Moments(*(m[rows] for m in readout[1]))
+        net.to_device(self.device)
+        before = net.params()
+
+        net.input_state_update = True
+        outputs = net(x)
+        net.observe(
+            {
+                output: (y_part, ObservationModel.gaussian(var_part))
+                for output, y_part, var_part in zip(
+                    outputs,
+                    np.split(y, [3], axis=1),
+                    np.split(var_obs, [3], axis=1),
+                )
+            }
+        )
+        net.backward()
+        net.step()
+
+        legacy.input_state_update = True
+        z = Moments(*(m.reshape(y.shape) for m in legacy(x)))
+        delta = legacy_gaussian(z, y, var_obs)
+        legacy.set_delta_z(*(d.ravel() for d in delta))
+        legacy.backward()
+        legacy_input_delta = legacy.get_input_states()
+        legacy.step()
+        legacy.params_to_host()
+        legacy_readout = legacy_linear_params(legacy.layers[2], (5, 8))
+        legacy_params = legacy_linear_params(legacy.layers[0], (8, 6)) + [
+            tuple(m[rows] for m in param)
+            for rows in np.split(np.arange(5), [3])
+            for param in legacy_readout
+        ]
+
+        input_delta = net.input_delta()
+        for new, ref in zip(
+            [input_delta.dmu, input_delta.dvar], legacy_input_delta
+        ):
+            np.testing.assert_allclose(new, np.reshape(ref, x.shape), rtol=RTOL)
+        for i, (b, new, ref) in enumerate(
+            zip(before, net.params(), legacy_params)
+        ):
+            with self.subTest(param=i):
+                assert_step_close(b, new, ref, 0.0, rtol=RTOL)
 
     def test_observe_before_forward_raises(self):
         net = Sequential(Linear(3, 2))

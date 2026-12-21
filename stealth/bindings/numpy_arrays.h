@@ -2,6 +2,7 @@
 
 #include <pybind11/numpy.h>
 
+#include <algorithm>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -23,28 +24,34 @@ inline kern::Provider provider_for(const std::string& device) {
     return device == "cuda" ? kern::Provider::kCuda : kern::Provider::kCpu;
 }
 
-inline Shape shape_of(const Array& x) {
-    Shape shape{static_cast<int>(x.ndim()), {}};
+inline Shape shape_from(const std::vector<int>& dims) {
+    Shape shape{static_cast<int>(dims.size()), {}};
     if (shape.rank < 1 || shape.rank > 4) {
         throw std::invalid_argument("expected an array with 1 to 4 dimensions");
     }
-    for (int i = 0; i < shape.rank; i++) {
-        shape.dims[i] = static_cast<int>(x.shape(i));
-    }
+    std::copy(dims.begin(), dims.end(), shape.dims);
     return shape;
+}
+
+inline Shape shape_of(const Array& x) {
+    return shape_from(std::vector<int>(x.shape(), x.shape() + x.ndim()));
 }
 
 inline HostTensor host_tensor(const Array& x) {
     return {shape_of(x), std::vector<float>(x.data(), x.data() + x.size())};
 }
 
-inline std::pair<Array, Array> to_numpy(const MomentsBuffer& x) {
-    const Shape& shape = x.shape();
-    const std::vector<int> dims(shape.dims, shape.dims + shape.rank);
+inline std::pair<Array, Array> to_numpy(kern::Provider provider,
+                                        const Moments& x) {
+    const std::vector<int> dims(x.shape.dims, x.shape.dims + x.shape.rank);
     Array mu(dims);
     Array var(dims);
-    x.copy_to_host(mu.mutable_data(), var.mutable_data());
+    copy_to_host(provider, mu.mutable_data(), var.mutable_data(), x);
     return {mu, var};
+}
+
+inline std::pair<Array, Array> to_numpy(const MomentsBuffer& x) {
+    return to_numpy(x.provider(), x.as_moments());
 }
 
 }  // namespace stealth

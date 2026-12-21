@@ -1,5 +1,5 @@
 """Float64 reference for the output deltas of the observation models
-(design 5.7, legacy base_output_updater.cpp).
+(legacy base_output_updater.cpp).
 
 The delta is that of the output itself: legacy multiplies it by the jcb of
 the output, which a stealth act applies in its own backward pass. An element

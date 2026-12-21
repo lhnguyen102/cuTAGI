@@ -1,9 +1,10 @@
 import cutagi_stealth
 
+from pytagi.stealth.module import Layer
 from pytagi.stealth.moments import Moments, MomentsDelta
 
 
-class Linear:
+class Linear(Layer):
     """Fully-connected layer, z = x W^T + b.
 
     weight has shape (output_size, input_size), bias (output_size,), as in

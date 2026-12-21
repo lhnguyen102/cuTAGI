@@ -1,4 +1,4 @@
-"""Random inputs of Z = A B + bias and the D2 gates of its outputs."""
+"""Random inputs of Z = A B + bias and the tolerance checks of its outputs."""
 
 from test.stealth.tolerance import (
     assert_mu_close,

@@ -1,4 +1,4 @@
-"""V4 (design sec 9): the FNN of examples/mnist_bench.py, 3 epochs on CUDA,
+"""The FNN of examples/mnist_bench.py, 3 epochs on CUDA,
 on both libraries from the same seed and batches. Test accuracies within
 0.2%.
 

@@ -66,6 +66,28 @@ inline void act_bwd(Provider provider, const MomentsDelta& dout,
                                 : cpu::act_bwd(dout, jcb, din);
 }
 
+inline void add(Provider provider, const Moments& a, const Moments& b,
+                const Moments& out, Stream stream) {
+    provider == Provider::kCuda ? cuda::add(a, b, out, stream)
+                                : cpu::add(a, b, out);
+}
+
+inline void mul_const(Provider provider, const Moments& in, float c,
+                      const Moments& out, Stream stream) {
+    provider == Provider::kCuda ? cuda::mul_const(in, c, out, stream)
+                                : cpu::mul_const(in, c, out);
+}
+
+inline void zero(Provider provider, const Moments& out, Stream stream) {
+    provider == Provider::kCuda ? cuda::zero(out, stream) : cpu::zero(out);
+}
+
+inline void copy(Provider provider, const Moments& src, const Moments& dst,
+                 const CopyLayout& layout, Stream stream) {
+    provider == Provider::kCuda ? cuda::copy(src, dst, layout, stream)
+                                : cpu::copy(src, dst, layout);
+}
+
 inline void row_act_fwd(Provider provider, RowAct act, const Moments& in,
                         const Moments& out, float* rho, Stream stream) {
     provider == Provider::kCuda ? cuda::row_act_fwd(act, in, out, rho, stream)

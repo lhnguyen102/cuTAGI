@@ -118,7 +118,7 @@ class PairCase:
         return [moment.reshape(self.mu_x.shape) for moment in delta]
 
     def ref64_input_delta(self):
-        """The delta, and the operands of the D2 gate of the first Linear's
+        """The delta, and the operands of the tolerance of the first Linear's
         input delta: its output delta and weight."""
         (mu_w1, var_w1, mu_b1, var_b1), (mu_w2, *_) = self.params
         mu_z, var_z = ref64_linear.fwd(

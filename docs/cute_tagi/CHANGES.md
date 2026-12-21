@@ -24,6 +24,81 @@ edited: files changed (design sections, phase files)
 
 ## Entries
 
+### C27  2026-12-20  found in pr06.3  ->  affects pr07-pr11 (every new layer), pr08 (phase 3), pr12 (phase 1)
+what:   Layer gets two pure virtuals for net.graph(): repr() ("Linear(784, 100)") and
+        kernel(saved), the kern:: function that forward ran ("moment_gemm_fwd 128x64x8", "add").
+        Saved.fwd_cfg keeps the Cfg of a MomentGemm forward on cuda. Plan::kernel(node) gives
+        "view" for a view. Net::graph() returns the nodes of the last forward's plan and Python
+        renders them (Module.graph("text" | "json"), pytagi/stealth/graph.py), not
+        Plan::graph(Format) in C++. net inputs are nodes too, layer "Input". names: layer path;
+        "<path>#<id>" for a layer that runs at several nodes; "<kind>#<id>" for a primitive or
+        an input ("Add#4", not "b1.add"). inspect needs net.keep_edges = True before the forward
+        pass: PlanKey.keep_edges keeps every edge to the end of the plan; off (default) it
+        raises. graph / inspect sit on Module, not Sequential. the ResNetBlock and LayerBlock
+        shims take the legacy constructor arguments only, not legacy's buffer properties.
+        test legacy_map.state_dict_from_legacy reads the keys of legacy blocks
+why:    the plan reuses the slot of an edge that no backward reads (C25), so inspect cannot read
+        every node of a normal pass, and keeping them always would give up the memory that
+        liveness saves. json in C++ would need its own string escaping; json.dumps has it.
+        primitives have no path (C26)
+edited: 2026-12-13_design.md sec 3, 5.5, 5.6, 5.8, 9; pr07/plan-phase-{1,2}.md,
+        pr08/plan-phase-{1,2,3}.md, pr09/plan-phase-1.md, pr10/plan-phase-{1,2}.md,
+        pr11/plan-phase-1.md, pr12/plan-phase-1.md
+
+### C26  2026-12-20  found in pr06.2  ->  affects pr06 (phase 3), pr08 (phase 3), pr12 (phase 1)
+what:   views alias the slot of their input only where the output is contiguous in it: reshape,
+        flatten, split along a dimension whose leading dimensions are all 1
+        (Layer::view_offset). permute, other splits and cat copy with kern::copy (CopyLayout,
+        rank <= 4); the backward of every view and of cat copies the delta. cat in place and
+        delta aliasing of views are left to pr12.1 (D26). kern:: gains add, mul_const, zero,
+        copy (kern/elementwise.h). Plan::delta(NodeId) -> output_delta(output index); a net
+        input that no output depends on gets input delta 0. Net(NamedLayers, TraceFn): layers
+        by path, state_dict keys =
+        layer path ("block.linear.weight.mu"; Sequential keeps "0.weight.mu").
+        Net::forward(vector<HostMoments>) -> vector<Moments>, input_delta() -> one per input;
+        Python net(mu, var) for one input, net(Moments, ...) for several; several outputs come
+        back as a tuple. observe(vector<Observation{output index, model}>); Python
+        net.observe({out: (y, model)}) keys by the returned Moments objects (Moments compares
+        by identity now). Plan::backward runs a node only if one of its inputs' delta is
+        needed (generalizes pr06.1's skip of nodes that read only net inputs). a node whose
+        output nothing reads runs forward, skips backward and zeroes its param deltas (closes
+        C25's open point). a layer with params at two nodes raises (tied weights: sec 11).
+        var decay skips every readout: a node with params whose output reaches no other node
+        with params (was: the last node with params). Python: TracedMoments (subclass of
+        Moments) is the trace placeholder; Layer base class; split / reshape / flatten /
+        permute / cat follow torch. "views copy no data" is tested through the eval pool
+        bytes, not a pointer accessor
+why:    Moments edges have no strides (C5), so a permute or a split of an inner dimension
+        cannot be a view; strides on edges would touch every layer (owner decision: alias +
+        copy). backward overwrites din (Layer contract), so a view that aliased its delta
+        would need region bookkeeping in the plan. Sequential's chain trace had no names to
+        give a Module's layers. several heads each are a readout; the last one alone would
+        decay the others. MNIST MLP pool bytes unchanged from pr06.1 (pr06/results.md)
+edited: 2026-12-13_design.md D21, D26, sec 5.2, 5.4, 5.5, 5.6, 5.8, 5.9; pr06/plan-phase-3.md,
+        pr08/plan-phase-3.md, pr12/plan-phase-1.md
+
+### C25  2026-12-20  found in pr06.1  ->  affects pr06 (phases 2, 3), pr07 (phase 2), pr08 (phase 3), pr09 (phase 2)
+what:   PlanKey = (input shapes, train); pr08.3 adds sparse. net.train() / net.eval() exist
+        from pr06.1 (planned in pr07.2; Ctx.train stays there). an eval plan is forward only:
+        no deltas, edges freed after their last reader; observe, set_delta_z, backward after
+        an eval forward raise (D25, closes Q2). Layer::saves_input() (default true) /
+        saves_output() (default false) tell the plan which edges a Saved points to (C11, C20).
+        Net(layers, trace): trace = TraceFn (input shapes -> Tape), from Python; layers own the
+        params. Net owns one BufferPool (slots) shared by all its plans; Saved per node lives in
+        the Plan. the net-input delta is a Net buffer outside the pool. Saved edges and output
+        deltas live to the end of the plan, so backward can run twice. Plan::build(Tape,
+        PlanKey) takes no Ctx; it throws on fan-out until pr06.2. Net::to clears the plans.
+        Workspace unchanged (one per Net, C11). net.debug_buffer_bytes = pool bytes.
+        Net::forward returns a Moments view into the pool, input_delta a MomentsDelta.
+        an edge gives up its slot after its last reader, so pr06.3 inspect needs a keep rule
+why:    test_sequential sets input_state_update between forward and backward and calls
+        backward twice, and pr03-pr05 tests stay unedited; with the input delta in the pool
+        the MNIST MLP took more than the chain. legacy allocates no delta buffers in eval.
+        one pool per plan would multiply memory by the keys (train, last batch, eval).
+        peak bytes: pr06/results.md
+edited: 2026-12-13_design.md D25, sec 3, 5.5, 5.6, 5.8, 12; pr06/plan-phase-{2,3}.md,
+        pr07/plan-phase-2.md, pr08/plan-phase-3.md, pr09/plan-phase-2.md
+
 ### C24  2026-12-20  found in pr05.3  ->  affects pr05 (phase 3), pr06-pr08, pr10 (phases 2, 3), pr11 (phase 2), pr12 (phase 2), pr13 (phase 1)
 what:   the V4 / O8 copies of the example loops change the import and the forward pass:
         stealth net(x) takes x shaped (rows, in) and returns Moments, so the copies call

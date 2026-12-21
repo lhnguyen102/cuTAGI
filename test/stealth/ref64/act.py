@@ -1,4 +1,4 @@
-"""Float64 reference for the activations (design sec 2).
+"""Float64 reference for the activations.
 
 ReLU, LeakyReLU, Sigmoid, Tanh and Softplus are linearized at the mean:
 mu_out = f(mu), jcb = f'(mu), var_out = jcb^2 var. The mixture acts and

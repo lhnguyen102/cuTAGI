@@ -1,4 +1,4 @@
-"""Float64 reference for the parameter step (design 5.9, legacy base_layer.cpp)."""
+"""Float64 reference for the parameter step (legacy base_layer.cpp)."""
 
 import numpy as np
 
