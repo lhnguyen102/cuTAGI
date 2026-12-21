@@ -14,6 +14,7 @@ from pytagi.stealth.activation import (
     Softplus,
     Tanh,
 )
+from pytagi.stealth.blocks import LayerBlock, ResNetBlock
 from pytagi.stealth.linear import Linear
 from pytagi.stealth.module import Layer, Module
 from pytagi.stealth.moments import Moments, MomentsDelta, TracedMoments, cat

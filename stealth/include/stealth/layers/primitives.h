@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -20,6 +21,8 @@ class Primitive : public Layer {
 // in[0] + in[1], of the same shape: the means add and the variances add.
 class Add : public Primitive {
    public:
+    std::string repr() const override { return "Add"; }
+    std::string kernel(const Saved&) const override { return "add"; }
     Shape out_shape(const std::vector<Shape>& in) const override;
     void forward(Ctx& ctx, const std::vector<Moments>& in, const Moments& out,
                  Saved& saved) override;
@@ -33,6 +36,8 @@ class MulConst : public Primitive {
    public:
     explicit MulConst(float c) : c_(c) {}
 
+    std::string repr() const override;
+    std::string kernel(const Saved&) const override { return "mul_const"; }
     Shape out_shape(const std::vector<Shape>& in) const override;
     void forward(Ctx& ctx, const std::vector<Moments>& in, const Moments& out,
                  Saved& saved) override;
@@ -50,6 +55,8 @@ class Reshape : public Primitive {
    public:
     explicit Reshape(const Shape& shape) : shape_(shape) {}
 
+    std::string repr() const override;
+    std::string kernel(const Saved&) const override { return "copy"; }
     Shape out_shape(const std::vector<Shape>& in) const override;
     void forward(Ctx& ctx, const std::vector<Moments>& in, const Moments& out,
                  Saved& saved) override;
@@ -68,6 +75,8 @@ class Permute : public Primitive {
    public:
     explicit Permute(std::vector<int> dims) : dims_(std::move(dims)) {}
 
+    std::string repr() const override;
+    std::string kernel(const Saved&) const override { return "copy"; }
     Shape out_shape(const std::vector<Shape>& in) const override;
     void forward(Ctx& ctx, const std::vector<Moments>& in, const Moments& out,
                  Saved& saved) override;
@@ -85,6 +94,8 @@ class Slice : public Primitive {
     Slice(int dim, int start, int size)
         : dim_(dim), start_(start), size_(size) {}
 
+    std::string repr() const override;
+    std::string kernel(const Saved&) const override { return "copy"; }
     Shape out_shape(const std::vector<Shape>& in) const override;
     void forward(Ctx& ctx, const std::vector<Moments>& in, const Moments& out,
                  Saved& saved) override;
@@ -106,6 +117,8 @@ class Cat : public Primitive {
    public:
     explicit Cat(int dim) : dim_(dim) {}
 
+    std::string repr() const override;
+    std::string kernel(const Saved&) const override { return "copy"; }
     Shape out_shape(const std::vector<Shape>& in) const override;
     void forward(Ctx& ctx, const std::vector<Moments>& in, const Moments& out,
                  Saved& saved) override;

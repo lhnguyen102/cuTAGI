@@ -85,10 +85,14 @@ void Net::require_train_plan(const char* caller) const {
     }
 }
 
-void Net::require_one_output(const char* caller) const {
+void Net::require_output(const char* caller) const {
     if (!has_output_) {
         throw std::runtime_error(std::string(caller) + ": call forward first");
     }
+}
+
+void Net::require_one_output(const char* caller) const {
+    require_output(caller);
     if (plan_->tape().outputs.size() != 1) {
         throw std::invalid_argument(
             std::string(caller) +
@@ -120,7 +124,7 @@ Plan& Net::plan_for(const PlanKey& key) {
 std::vector<Moments> Net::forward(const std::vector<HostMoments>& inputs) {
     has_output_ = has_delta_z_ = has_input_delta_ = false;
     require_params_here();
-    PlanKey key{{}, train_};
+    PlanKey key{{}, train_, keep_edges};
     for (const HostMoments& input : inputs) {
         key.inputs.push_back(input.shape);
     }
@@ -153,9 +157,7 @@ void Net::observe(const ObservationModel& model) {
 }
 
 void Net::observe(const std::vector<Observation>& observations) {
-    if (!has_output_) {
-        throw std::runtime_error("Net::observe: call forward first");
-    }
+    require_output("Net::observe");
     require_train_plan("Net::observe");
     const std::vector<NodeId>& outputs = plan_->tape().outputs;
     std::vector<const ObservationModel*> model_of(outputs.size(), nullptr);
@@ -226,6 +228,66 @@ std::vector<MomentsDelta> Net::input_delta() const {
         deltas.push_back(input_deltas_[j].as_delta());
     }
     return deltas;
+}
+
+Graph Net::graph() const {
+    require_output("Net::graph");
+    const Tape& tape = plan_->tape();
+    std::map<const Layer*, std::string> path_of;
+    for (const auto& [path, layer] : layers_) {
+        path_of.emplace(layer.get(), path);
+    }
+    std::map<const Layer*, int> num_nodes_of;
+    for (const TapeNode& node : tape.nodes) {
+        num_nodes_of[node.layer.get()]++;
+    }
+
+    Graph graph;
+    graph.outputs = tape.outputs;
+    for (NodeId id : tape.inputs) {
+        graph.nodes.push_back({id,
+                               "input#" + std::to_string(id),
+                               "Input",
+                               {},
+                               tape.shapes[id],
+                               "",
+                               0});
+    }
+    for (size_t i = 0; i < tape.nodes.size(); i++) {
+        const TapeNode& node = tape.nodes[i];
+        const Layer* layer = node.layer.get();
+        const std::string repr = layer->repr();
+        const auto path = path_of.find(layer);
+        const bool has_path = path != path_of.end();
+        std::string name =
+            has_path ? path->second : repr.substr(0, repr.find('('));
+        if (!has_path || num_nodes_of[layer] > 1) {
+            name += "#" + std::to_string(node.out);
+        }
+        size_t num_params = 0;
+        for (const Param* param : node.layer->params()) {
+            num_params += param->value.shape().size();
+        }
+        graph.nodes.push_back({node.out, std::move(name), repr, node.in,
+                               tape.shapes[node.out],
+                               plan_->kernel(static_cast<int>(i)), num_params});
+    }
+    return graph;
+}
+
+Moments Net::inspect(const std::string& name) const {
+    require_output("Net::inspect");
+    if (!plan_->key().keep_edges) {
+        throw std::runtime_error(
+            "Net::inspect: set keep_edges, then call forward");
+    }
+    for (const GraphNode& node : graph().nodes) {
+        if (node.name == name) {
+            return plan_->edge(pool_, node.id);
+        }
+    }
+    throw std::invalid_argument("Net::inspect: no node " + name +
+                                "; graph lists the names");
 }
 
 size_t Net::debug_buffer_bytes() const {

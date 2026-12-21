@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <string>
 #include <vector>
 
 #include "stealth/buffer.h"
@@ -13,9 +14,11 @@ namespace stealth {
 // What a plan is built for. A net traces and builds a plan once per key.
 struct PlanKey {
     std::vector<Shape> inputs;
-    // false: forward only. Edges are freed as soon as no node reads them,
-    // and there are no deltas.
+    // false: forward only. There are no deltas, and edges are freed as soon as
+    // no node reads them, unless keep_edges is set.
     bool train;
+    // Every edge keeps its slot to the end of the plan, for Net::inspect.
+    bool keep_edges = false;
 };
 
 bool operator==(const PlanKey& a, const PlanKey& b);
@@ -39,6 +42,9 @@ class Plan {
 
     const PlanKey& key() const { return key_; }
     const Tape& tape() const { return tape_; }
+
+    // What the last forward ran at this node: a kern:: function, or "view".
+    std::string kernel(int node) const;
 
     // Floats that each slot of the pool must hold.
     const std::vector<size_t>& slot_floats() const { return slot_floats_; }

@@ -1,6 +1,7 @@
 #include "stealth/layers/primitives.h"
 
 #include <algorithm>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 
@@ -56,7 +57,40 @@ void require_dim(int dim, const Shape& shape, const char* layer) {
             std::string(layer) + ": no dimension " + std::to_string(dim));
 }
 
+// "2, 3, 5"
+std::string joined(const int* values, int count) {
+    std::string text;
+    for (int i = 0; i < count; i++) {
+        text += (i == 0 ? "" : ", ") + std::to_string(values[i]);
+    }
+    return text;
+}
+
 }  // namespace
+
+std::string MulConst::repr() const {
+    std::ostringstream text;
+    text << "MulConst(" << c_ << ")";
+    return text.str();
+}
+
+std::string Reshape::repr() const {
+    return "Reshape(" + joined(shape_.dims, shape_.rank) + ")";
+}
+
+std::string Permute::repr() const {
+    return "Permute(" + joined(dims_.data(), static_cast<int>(dims_.size())) +
+           ")";
+}
+
+std::string Slice::repr() const {
+    return "Slice(dim=" + std::to_string(dim_) + ", " + std::to_string(start_) +
+           ":" + std::to_string(start_ + size_) + ")";
+}
+
+std::string Cat::repr() const {
+    return "Cat(dim=" + std::to_string(dim_) + ")";
+}
 
 Shape Add::out_shape(const std::vector<Shape>& in) const {
     require(in.size() == 2 && in[0] == in[1],

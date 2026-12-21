@@ -1,8 +1,10 @@
+import json
 import weakref
 
 import cutagi_stealth
 import numpy as np
 
+from pytagi.stealth.graph import add_fan_out, graph_text
 from pytagi.stealth.moments import (
     Moments,
     MomentsDelta,
@@ -28,8 +30,8 @@ class Module:
 
     Calling the net on arrays runs it. The first call for some input shapes,
     in train or eval mode, traces forward on TracedMoments and plans the
-    buffers; later calls with the same shapes and mode reuse the plan, so
-    forward must not branch on data. Inside the forward of another Module,
+    buffers; later calls with the same shapes, mode and keep_edges reuse the
+    plan, so forward must not branch on data. Inside the forward of another Module,
     calling it records its layers.
 
     A layer with parameters runs at most once per forward pass. A subclass
@@ -131,6 +133,42 @@ class Module:
         if there were several."""
         outputs = vars(self).get("_outputs")
         return outputs[0].mu.shape if outputs else None
+
+    def graph(self, format: str = "text") -> str:
+        """The nodes that the last forward pass ran, in call order, with the
+        edge each one writes: #0 is the first net input.
+
+        A node is named by the path of its layer; "<path>#<id>" if the layer
+        runs at several nodes, "<kind>#<id>" for a primitive or a net input.
+
+        Args:
+            format: "text", a table for print, or "json": {"nodes": [{id,
+                name, layer, reads, shape, kernel, params}], "outputs": [id],
+                "fan_out": [{id, readers}]}. fan_out holds the edges that are
+                read more than once, by nodes (readers) or as a net output
+                (outputs): backward sums the deltas that reach them.
+        """
+        if format not in ("text", "json"):
+            raise ValueError(f"graph: format is text or json, not {format}")
+        graph = add_fan_out(self._backend.graph())
+        return json.dumps(graph) if format == "json" else graph_text(graph)
+
+    @property
+    def keep_edges(self) -> bool:
+        """Whether forward passes from now on keep the moments of every node
+        for inspect. Off by default: nodes share buffers. The buffers
+        do not shrink when it is turned off."""
+        return self._backend.keep_edges
+
+    @keep_edges.setter
+    def keep_edges(self, value: bool):
+        self._backend.keep_edges = value
+
+    def inspect(self, name: str) -> Moments:
+        """Moments that the last forward pass gave the node that graph()
+        lists under this name; backward and step do not change them. Set
+        keep_edges before that forward pass."""
+        return Moments(*self._backend.inspect(name))
 
     @property
     def debug_plan_builds(self) -> int:

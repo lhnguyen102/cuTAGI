@@ -6,7 +6,7 @@ design: sec 3, 5.3, D20, ADR 0001 · depends: pr08.2 · branch: cute/pr08
 - C23: Hrc (pr05.2) accepts only the dense output, labels.shape + (num_units,); this phase adds
   the sparse output. model.indices(y) gives (tokens, num_levels) 1-based ids
 - C7: no_split_k is a field of OpKey; tune::pick_moment_gemm_* do not set it yet. add the argument
-- C25: PlanKey (plan.h) = {inputs, train}; add the sparse bit and the OutputIndices argument
+- C25, C27: PlanKey (plan.h) = {inputs, train, keep_edges}; add the sparse bit and the OutputIndices argument
   of Plan::forward
 - C26: a net may have several outputs and several readouts (nodes with params that feed no
   other one). set_output_indices must name the readout it applies to, or raise on a net with

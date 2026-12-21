@@ -3,6 +3,7 @@
 design: sec 7b (L1, L2, L5), 5.5, D22 · depends: pr06 · branch: cute/pr10
 
 ## Changes from earlier PRs
+- C27: every Layer implements repr() and kernel(saved), shown by net.graph()
 - C12: init via param_init.h (fan_in = input_size + output_size); to be bit-equal to legacy for
   the same seed, draw the gates in legacy order f,i,c,o
 - C15: LSTM returns the batch B from update_batch_size (legacy: block_size), not B*T

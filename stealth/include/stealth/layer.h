@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "stealth/buffer.h"
+#include "stealth/kern/moment_gemm.h"
 #include "stealth/kern/provider.h"
 #include "stealth/moments.h"
 #include "stealth/stream.h"
@@ -30,6 +31,8 @@ struct Saved {
     // One float per input element: the jcb of an elementwise act, rho of a
     // row act (kern/reduce.h).
     Buffer jcb;
+    // Of the MomentGemm that forward ran, for Layer::kernel. None on the CPU.
+    std::optional<kern::Cfg> fwd_cfg;
 };
 
 // A learnable tensor with its PyTorch name and shape.
@@ -43,6 +46,13 @@ struct Param {
 class Layer {
    public:
     virtual ~Layer() = default;
+
+    // "<kind>" or "<kind>(<sizes>)", for Net::graph: "ReLU",
+    // "Linear(784, 100)". A node without a path is named by its kind.
+    virtual std::string repr() const = 0;
+
+    // The kern:: function that forward ran, for Net::graph.
+    virtual std::string kernel(const Saved& saved) const = 0;
 
     // Throws std::invalid_argument if the layer does not accept `in`.
     virtual Shape out_shape(const std::vector<Shape>& in) const = 0;

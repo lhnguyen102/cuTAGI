@@ -39,6 +39,24 @@ struct Observation {
     const ObservationModel* model;
 };
 
+// An edge of a plan with the node that writes it.
+struct GraphNode {
+    NodeId id;
+    // Unique: the path of the layer. "<path>#<id>" if the layer runs at
+    // several nodes, "<kind>#<id>" if it has no path: a primitive, an input.
+    std::string name;
+    std::string layer;  // Layer::repr, or "Input" for a net input
+    std::vector<NodeId> reads;
+    Shape shape;
+    std::string kernel;  // Plan::kernel; empty for a net input
+    size_t num_params;
+};
+
+struct Graph {
+    std::vector<GraphNode> nodes;  // by id
+    std::vector<NodeId> outputs;
+};
+
 // Layers that run as `trace` records them. A forward pass traces and builds a
 // Plan once per PlanKey and reuses it after. The tensors passed in are in host
 // memory, the returned ones where the net runs.
@@ -97,7 +115,17 @@ class Net {
     // step needs a new backward.
     void load_state_dict(const StateDict& state_dict);
 
+    // The plan of the last forward pass.
+    Graph graph() const;
+
+    // The moments that the last forward pass gave the node of this
+    // GraphNode::name. Needs keep_edges set before that pass.
+    Moments inspect(const std::string& name) const;
+
     bool input_state_update = false;
+    // Forward passes from now on keep every edge until the next one. Off,
+    // edges and deltas share buffers.
+    bool keep_edges = false;
 
     int debug_plan_builds() const { return plan_builds_; }
     // Bytes of the pool that holds edges and deltas.
@@ -112,6 +140,8 @@ class Net {
     void require_params_here() const;
     // Throws if the last forward pass was for evaluation.
     void require_train_plan(const char* caller) const;
+    // Throws unless there was a forward pass.
+    void require_output(const char* caller) const;
     // Throws unless there was a forward pass and it had one output.
     void require_one_output(const char* caller) const;
     Ctx ctx();

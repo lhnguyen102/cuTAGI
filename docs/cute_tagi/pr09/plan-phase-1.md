@@ -3,6 +3,7 @@
 design: sec 7 (S1, P1-P6) · depends: pr08 · branch: cute/pr09
 
 ## Changes from earlier PRs
+- C27: every Layer implements repr() and kernel(saved), shown by net.graph()
 - C10: Layer has no diagnostics() or set_option() yet: add diagnostics() and its Diag type here
 - C20: RowwiseAct and kern::row_act_bwd apply the rank-1 row Jacobian; the score softmax inside
   attention keeps legacy main's diagonal jcb (V1 vs legacy) until rank1_jacobian reaches main

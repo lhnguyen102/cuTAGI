@@ -3,6 +3,8 @@
 design: sec 5.2 (Conv2d), 5.5 (D12 layout) · depends: pr06 · branch: cute/pr07
 
 ## Changes from earlier PRs
+- C27: every Layer implements repr() and kernel(saved), shown by net.graph(); a MomentGemm forward
+  stores its Cfg in Saved.fwd_cfg, as Linear
 - C12: init via param_init.h (fan_in = C_in*kH*kW, fan_out = C_out*kH*kW, as legacy); the bias
   delta kernel is kern::moment_gemm_bwd_bias, on the (N*L, C_out) view
 - C15: add `Layer::update_batch_size(const Shape& in)` (default: rows of in) and call it from

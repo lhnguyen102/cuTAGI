@@ -4,7 +4,7 @@ import numpy as np
 
 RTOL = 1e-5
 MU_ATOL_PER_SQRT_K = 1e-6
-# Design sec 9: params of a full net after one train step vs legacy.
+# Design sec 9: a block (V2) or a full net (V3) after one train step vs legacy.
 V3_RTOL = 1e-4
 # The jcb of tanh (1 - t^2) and sigmoid (s (1 - s)) subtracts from 1, and the
 # mixture acts and EvenExp sum terms of size 1, so their float32 error is
@@ -57,12 +57,12 @@ def assert_var_close(new, ref, rtol=RTOL):
     _assert_within(new, ref64, rtol * np.abs(ref64), "var")
 
 
-def assert_pair_close(new, ref):
+def assert_pair_close(new, ref, rtol=RTOL):
     """new, ref: (mu, var) or (dmu, dvar) computed with a few float32
-    operations per element, as a primitive does: rtol RTOL of each."""
+    operations per element, as a primitive does; V2 passes V3_RTOL."""
     mu_ref = np.asarray(ref[0], dtype=np.float64)
-    _assert_within(new[0], mu_ref, RTOL * np.abs(mu_ref), "mu")
-    assert_var_close(new[1], ref[1])
+    _assert_within(new[0], mu_ref, rtol * np.abs(mu_ref), "mu")
+    assert_var_close(new[1], ref[1], rtol)
 
 
 def assert_step_close(before, new, ref, delta_mu_atol, rtol=RTOL):
@@ -81,7 +81,7 @@ def assert_step_close(before, new, ref, delta_mu_atol, rtol=RTOL):
 
 
 def assert_v3_param_close(before, new, legacy):
-    """V3: a parameter after one step of a full net vs legacy, (mu, var).
+    """V2, V3: a parameter after one step vs legacy, (mu, var).
 
     The sum of a deep net's delta has no D2 atol, so V3_RTOL applies to both
     terms of before + delta.

@@ -24,6 +24,27 @@ edited: files changed (design sections, phase files)
 
 ## Entries
 
+### C27  2026-12-20  found in pr06.3  ->  affects pr07-pr11 (every new layer), pr08 (phase 3), pr12 (phase 1)
+what:   Layer gets two pure virtuals for net.graph(): repr() ("Linear(784, 100)") and
+        kernel(saved), the kern:: function that forward ran ("moment_gemm_fwd 128x64x8", "add").
+        Saved.fwd_cfg keeps the Cfg of a MomentGemm forward on cuda. Plan::kernel(node) gives
+        "view" for a view. Net::graph() returns the nodes of the last forward's plan and Python
+        renders them (Module.graph("text" | "json"), pytagi/stealth/graph.py), not
+        Plan::graph(Format) in C++. net inputs are nodes too, layer "Input". names: layer path;
+        "<path>#<id>" for a layer that runs at several nodes; "<kind>#<id>" for a primitive or
+        an input ("Add#4", not "b1.add"). inspect needs net.keep_edges = True before the forward
+        pass: PlanKey.keep_edges keeps every edge to the end of the plan; off (default) it
+        raises. graph / inspect sit on Module, not Sequential. the ResNetBlock and LayerBlock
+        shims take the legacy constructor arguments only, not legacy's buffer properties.
+        test legacy_map.state_dict_from_legacy reads the keys of legacy blocks
+why:    the plan reuses the slot of an edge that no backward reads (C25), so inspect cannot read
+        every node of a normal pass, and keeping them always would give up the memory that
+        liveness saves. json in C++ would need its own string escaping; json.dumps has it.
+        primitives have no path (C26)
+edited: 2026-12-13_design.md sec 3, 5.5, 5.6, 5.8, 9; pr07/plan-phase-{1,2}.md,
+        pr08/plan-phase-{1,2,3}.md, pr09/plan-phase-1.md, pr10/plan-phase-{1,2}.md,
+        pr11/plan-phase-1.md, pr12/plan-phase-1.md
+
 ### C26  2026-12-20  found in pr06.2  ->  affects pr06 (phase 3), pr08 (phase 3), pr12 (phase 1)
 what:   views alias the slot of their input only where the output is contiguous in it: reshape,
         flatten, split along a dimension whose leading dimensions are all 1

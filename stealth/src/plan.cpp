@@ -65,7 +65,8 @@ std::vector<size_t> assign_slots(std::vector<Lifetime> lifetimes) {
 }  // namespace
 
 bool operator==(const PlanKey& a, const PlanKey& b) {
-    return a.inputs == b.inputs && a.train == b.train;
+    return a.inputs == b.inputs && a.train == b.train &&
+           a.keep_edges == b.keep_edges;
 }
 
 Plan Plan::build(Tape tape, const PlanKey& key) {
@@ -160,7 +161,8 @@ Plan Plan::build(Tape tape, const PlanKey& key) {
             saved = saved || layer(read.node).saves_input();
             last = std::max(last, forward_step(read.node));
         }
-        const bool kept = !outputs_of[id].empty() || (key.train && saved);
+        const bool kept =
+            key.keep_edges || !outputs_of[id].empty() || (key.train && saved);
         last_read[plan.root_[id]] =
             std::max(last_read[plan.root_[id]], kept ? end : last);
     }
@@ -234,6 +236,11 @@ Plan Plan::build(Tape tape, const PlanKey& key) {
 bool Plan::is_view(int node) const {
     const NodeId out = tape_.nodes[node].out;
     return root_[out] != out;
+}
+
+std::string Plan::kernel(int node) const {
+    return is_view(node) ? "view"
+                         : tape_.nodes[node].layer->kernel(saved_[node]);
 }
 
 Moments Plan::edge(const BufferPool& pool, NodeId id) const {

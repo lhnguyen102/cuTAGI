@@ -16,6 +16,8 @@ class Linear : public Layer {
     Linear(int in_size, int out_size, bool has_bias, float gain_weight,
            float gain_bias, const std::string& init_method);
 
+    std::string repr() const override;
+    std::string kernel(const Saved& saved) const override;
     Shape out_shape(const std::vector<Shape>& in) const override;
     void forward(Ctx& ctx, const std::vector<Moments>& in, const Moments& out,
                  Saved& saved) override;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <vector>
 
 #include "stealth/kern/elementwise.h"
@@ -14,6 +15,8 @@ class ElementwiseAct : public Layer {
    public:
     explicit ElementwiseAct(kern::Act act) : act_(act) {}
 
+    std::string repr() const override;
+    std::string kernel(const Saved&) const override { return "act_fwd"; }
     Shape out_shape(const std::vector<Shape>& in) const override;
     void forward(Ctx& ctx, const std::vector<Moments>& in, const Moments& out,
                  Saved& saved) override;
@@ -32,6 +35,8 @@ class RowwiseAct : public Layer {
    public:
     explicit RowwiseAct(kern::RowAct act) : act_(act) {}
 
+    std::string repr() const override;
+    std::string kernel(const Saved&) const override { return "row_act_fwd"; }
     Shape out_shape(const std::vector<Shape>& in) const override;
     void forward(Ctx& ctx, const std::vector<Moments>& in, const Moments& out,
                  Saved& saved) override;

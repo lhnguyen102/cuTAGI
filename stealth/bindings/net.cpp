@@ -110,6 +110,27 @@ void load_state_dict(Net& net, const py::dict& state_dict) {
     net.load_state_dict(tensors);
 }
 
+py::dict graph(const Net& net) {
+    const Graph graph = net.graph();
+    py::list nodes;
+    for (const GraphNode& node : graph.nodes) {
+        py::dict entry;
+        entry["id"] = node.id;
+        entry["name"] = node.name;
+        entry["layer"] = node.layer;
+        entry["reads"] = node.reads;
+        entry["shape"] = std::vector<int>(node.shape.dims,
+                                          node.shape.dims + node.shape.rank);
+        entry["kernel"] = node.kernel;
+        entry["params"] = node.num_params;
+        nodes.append(entry);
+    }
+    py::dict result;
+    result["nodes"] = nodes;
+    result["outputs"] = graph.outputs;
+    return result;
+}
+
 }  // namespace
 
 void bind_net(py::module_& m) {
@@ -150,6 +171,7 @@ void bind_net(py::module_& m) {
         .def("train", &Net::train)
         .def("eval", &Net::eval)
         .def_readwrite("input_state_update", &Net::input_state_update)
+        .def_readwrite("keep_edges", &Net::keep_edges)
         .def_property_readonly("debug_plan_builds", &Net::debug_plan_builds)
         .def_property_readonly("debug_buffer_bytes", &Net::debug_buffer_bytes)
         .def("forward", &forward)
@@ -168,6 +190,11 @@ void bind_net(py::module_& m) {
                  return deltas;
              })
         .def("step", &Net::step)
+        .def("graph", &graph)
+        .def("inspect",
+             [](const Net& net, const std::string& name) {
+                 return to_numpy(net.provider(), net.inspect(name));
+             })
         .def("set_cap_factor", &Net::set_cap_factor)
         .def("set_var_decay", &Net::set_var_decay)
         .def("state_dict", &state_dict)

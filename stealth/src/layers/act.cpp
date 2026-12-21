@@ -2,6 +2,30 @@
 
 namespace stealth {
 
+std::string ElementwiseAct::repr() const {
+    switch (act_) {
+        case kern::Act::kReLU:
+            return "ReLU";
+        case kern::Act::kLeakyReLU:
+            return "LeakyReLU";
+        case kern::Act::kSigmoid:
+            return "Sigmoid";
+        case kern::Act::kTanh:
+            return "Tanh";
+        case kern::Act::kSoftplus:
+            return "Softplus";
+        case kern::Act::kMixtureReLU:
+            return "MixtureReLU";
+        case kern::Act::kMixtureSigmoid:
+            return "MixtureSigmoid";
+        case kern::Act::kMixtureTanh:
+            return "MixtureTanh";
+        case kern::Act::kEvenExp:
+            return "EvenExp";
+    }
+    return "";
+}
+
 Shape ElementwiseAct::out_shape(const std::vector<Shape>& in) const {
     return in.at(0);
 }
@@ -16,6 +40,18 @@ void ElementwiseAct::backward(Ctx& ctx, const MomentsDelta& dout,
                               const std::vector<MomentsDelta>& din,
                               const Saved& saved) {
     kern::act_bwd(ctx.provider, dout, saved.jcb.data(), din[0], ctx.stream);
+}
+
+std::string RowwiseAct::repr() const {
+    switch (act_) {
+        case kern::RowAct::kSoftmax:
+            return "Softmax";
+        case kern::RowAct::kRemax:
+            return "Remax";
+        case kern::RowAct::kClosedFormSoftmax:
+            return "ClosedFormSoftmax";
+    }
+    return "";
 }
 
 Shape RowwiseAct::out_shape(const std::vector<Shape>& in) const {

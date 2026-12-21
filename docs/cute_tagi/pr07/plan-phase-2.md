@@ -3,6 +3,7 @@
 design: sec 1 (scope), 5.5 · depends: pr07.1 · branch: cute/pr07
 
 ## Changes from earlier PRs
+- C27: every Layer implements repr() and kernel(saved), shown by net.graph()
 - C10: BatchNorm2d is the first layer that differs in train and eval: add Ctx.train here
 - C25: net.train() / net.eval() and PlanKey.train exist (pr06.1); an eval plan is forward only.
   set Ctx.train from PlanKey.train. BN keeps its batch stats in Saved; if they point to an edge,
