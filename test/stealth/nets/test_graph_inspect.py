@@ -1,4 +1,4 @@
-"""net.graph() and net.inspect(name) (design sec 5.6, 5.8)."""
+"""net.graph() and net.inspect(name)."""
 
 import json
 import unittest

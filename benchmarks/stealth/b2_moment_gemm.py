@@ -1,4 +1,4 @@
-"""Time the CUDA MomentGemm ops, ms per call, as Markdown (design sec 6, B2).
+"""Time the CUDA MomentGemm ops, ms per call, as Markdown.
 
 Run from the repository root:
     python benchmarks/stealth/b2_moment_gemm.py
@@ -47,7 +47,7 @@ def median_ms_by_cfg(op, shape, cfgs):
 
 def main():
     default = _kern.moment_gemm_cfgs()[0]
-    print("# B2: MomentGemm, ms per call\n")
+    print("# MomentGemm, ms per call\n")
     print(
         f"default = {default}, cuBLAS = the legacy method, one call per matrix"
         f" product. Median of {REPEATS} x {CALLS_PER_REPEAT} calls.\n"

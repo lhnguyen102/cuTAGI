@@ -1,4 +1,4 @@
-"""Copies legacy cuTAGI parameters into stealth layers (design 5.5).
+"""Copies legacy cuTAGI parameters into stealth layers.
 
 Every difference in parameter layout between the two libraries belongs here.
 """

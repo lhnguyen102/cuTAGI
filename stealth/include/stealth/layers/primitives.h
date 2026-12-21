@@ -9,7 +9,7 @@
 #include "stealth/layer.h"
 
 // Layers whose output moments follow exactly from their inputs: affine maps
-// with constant coefficients and changes of layout (design 5.4). None keeps
+// with constant coefficients and changes of layout. None keeps
 // anything for backward.
 namespace stealth {
 

@@ -194,7 +194,7 @@ class ObservationTests:
             )
 
     def test_one_step_with_positive_advantage_moves_policy_to_action(self):
-        """Design 5.7 PPO readouts, beta A r = 1, unclipped."""
+        """PPO readouts, beta A r = 1, unclipped."""
         rng = np.random.default_rng(4)
         x = rng.normal(size=(1, 6)).astype(np.float32)
         action, sigma2 = 2, 0.5
@@ -227,7 +227,7 @@ class ObservationTests:
         self.assertLess(abs(after - action).item(), abs(before - action).item())
 
     def test_negative_advantage_equals_gaussian_at_mirrored_action(self):
-        """Design 5.7: a continuous policy with A < 0 is observed at
+        """A continuous policy with A < 0 is observed at
         2 mu - a, R = sigma^2 / (beta |A| r)."""
         rng = np.random.default_rng(5)
         out = random_output(rng)

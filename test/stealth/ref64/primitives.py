@@ -1,4 +1,4 @@
-"""Float64 reference for the primitives (design 5.4).
+"""Float64 reference for the primitives.
 
 A tensor is a pair (mu, var), a delta a pair (dmu, dvar). The primitives
 are affine with constant coefficients or change only the layout, so their

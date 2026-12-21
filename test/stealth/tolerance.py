@@ -1,14 +1,14 @@
-"""Gates for comparing stealth outputs with an oracle (design D2)."""
+"""Gates for comparing stealth outputs with an oracle."""
 
 import numpy as np
 
 RTOL = 1e-5
 MU_ATOL_PER_SQRT_K = 1e-6
-# Design sec 9: a block (V2) or a full net (V3) after one train step vs legacy.
+# A block or a full net after one train step vs legacy.
 V3_RTOL = 1e-4
 # The jcb of tanh (1 - t^2) and sigmoid (s (1 - s)) subtracts from 1, and the
 # mixture acts and EvenExp sum terms of size 1, so their float32 error is
-# absolute: the D2 mu atol for terms of size 1.
+# absolute: the atol of mu_atol for terms of size 1.
 ACT_ATOL = MU_ATOL_PER_SQRT_K
 
 
@@ -59,7 +59,7 @@ def assert_var_close(new, ref, rtol=RTOL):
 
 def assert_pair_close(new, ref, rtol=RTOL):
     """new, ref: (mu, var) or (dmu, dvar) computed with a few float32
-    operations per element, as a primitive does; V2 passes V3_RTOL."""
+    operations per element, as a primitive does. A block needs rtol V3_RTOL."""
     mu_ref = np.asarray(ref[0], dtype=np.float64)
     _assert_within(new[0], mu_ref, rtol * np.abs(mu_ref), "mu")
     assert_var_close(new[1], ref[1], rtol)
@@ -68,7 +68,7 @@ def assert_pair_close(new, ref, rtol=RTOL):
 def assert_step_close(before, new, ref, delta_mu_atol, rtol=RTOL):
     """A parameter after a step: within the gate of the delta that was added.
 
-    before, new, ref: (mu, var). delta_mu_atol: the D2 atol of the mean delta.
+    before, new, ref: (mu, var). delta_mu_atol: mu_atol of the mean delta.
     The rtol applies to both terms of the sum, so a value that the step
     brings near zero is not compared to a relative gate of itself.
     """
@@ -81,10 +81,10 @@ def assert_step_close(before, new, ref, delta_mu_atol, rtol=RTOL):
 
 
 def assert_v3_param_close(before, new, legacy):
-    """V2, V3: a parameter after one step vs legacy, (mu, var).
+    """A parameter of a block or a net after one step vs legacy, (mu, var).
 
-    The sum of a deep net's delta has no D2 atol, so V3_RTOL applies to both
-    terms of before + delta.
+    mu_atol does not cover the sum of a deep net's delta, so V3_RTOL applies
+    to both terms of before + delta.
     """
     assert_step_close(before, new, legacy, 0.0, rtol=V3_RTOL)
 
@@ -129,8 +129,8 @@ def linearized_var_atol(jcb, var_in):
 
 
 def row_rtol(cols):
-    """A row act divides by a sum over the cols terms of its row: the D2
-    sum term 1e-6 sqrt(cols) applies relative to the output."""
+    """A row act divides by a sum over the cols terms of its row: the
+    sum term 1e-6 sqrt(cols) of mu_atol applies relative to the output."""
     return RTOL + MU_ATOL_PER_SQRT_K * np.sqrt(cols)
 
 
@@ -149,7 +149,7 @@ def assert_row_act_close(new, ref, cols, inherited_rtol=0.0):
 def remax_inherited_rtol(mixture_relu, ref):
     """Remax takes the log moments of M = MixtureReLU(z), so it carries the
     relative error of M's mu and var: at most 1.35 times their sum, measured
-    on cpu and cuda (CHANGES C21); the gate allows 2 times.
+    on cpu and cuda; the gate allows 2 times.
     mixture_relu, ref: (mu, var) of M from the library and ref64."""
     errors = [
         np.abs(np.asarray(new, np.float64) - ref_moment) / np.abs(ref_moment)
@@ -185,8 +185,8 @@ def closed_form_var_atol(var_in):
     return ACT_ATOL * np.asarray(var_in, dtype=np.float64)
 
 
-# Design sec 9, O1-O6: an output delta is a few float32 operations on the
-# output moments and the observation.
+# An output delta is a few float32 operations on the output moments and the
+# observation.
 OBS_RTOL = 1e-6
 
 

@@ -1,4 +1,4 @@
-"""Float64 reference for Z = A B with independent Gaussian A, B (design 5.2).
+"""Float64 reference for Z = A B with independent Gaussian A, B.
 
 Shapes: A (M, K), B (K, N), Z (M, N).
 """

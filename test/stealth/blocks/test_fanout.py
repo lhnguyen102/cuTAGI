@@ -1,4 +1,4 @@
-"""Module nets with skips and several outputs (design sec 2, 5.6, 5.8)."""
+"""Module nets with skips and several outputs."""
 
 import unittest
 from test.stealth.devices import requires_cuda
@@ -55,7 +55,7 @@ class FanoutTests:
         net.to_device(self.device)
         return net
 
-    def test_residual_matches_the_example_of_design_sec_2(self):
+    def test_residual_matches_a_hand_computed_example(self):
         net = self.ready(Residual(1))
         net.linear.weight = Moments(np.array([[2.0]]), np.array([[0.01]]))
         net.linear.bias = Moments(np.array([0.0]), np.array([0.0]))

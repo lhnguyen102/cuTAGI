@@ -1,4 +1,4 @@
-"""Time the legacy train step of the B1 workloads (design sec 6).
+"""Time the legacy train step of ResNet-18 and the MNIST MLP.
 
 Run from the repository root:
     python -m benchmarks.stealth.b1_legacy_step --model resnet18 --out_path x.json

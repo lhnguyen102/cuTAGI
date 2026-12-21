@@ -1,4 +1,4 @@
-"""V3 (design sec 9): one train step of the MNIST MLP vs legacy."""
+"""One train step of the MNIST MLP vs legacy."""
 
 import unittest
 from test.stealth.devices import requires_cuda

@@ -1,4 +1,4 @@
-"""V2 (design sec 9): one train step of an MLP residual block vs legacy."""
+"""One train step of an MLP residual block vs legacy."""
 
 import unittest
 from test.stealth.devices import requires_cuda

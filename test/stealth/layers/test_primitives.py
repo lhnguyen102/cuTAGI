@@ -1,4 +1,4 @@
-"""Primitives (design 5.4): forward and input deltas vs ref64, cpu and cuda."""
+"""Primitives: forward and input deltas vs ref64, cpu and cuda."""
 
 import unittest
 from test.stealth.devices import requires_cuda

@@ -3,7 +3,7 @@
 #include "stealth/moments.h"
 #include "stealth/stream.h"
 
-// The delta of a net's output from an observation of it (design 5.7). The
+// The delta of a net's output from an observation of it. The
 // inputs are arrays in the memory of the adapter, one float per element of
 // out. An element whose delta is not finite, or whose observation is NaN,
 // gets 0.

@@ -1,4 +1,4 @@
-"""V3 (design sec 9): one train step of a 3-Linear net vs legacy and ref64."""
+"""One train step of a 3-Linear net vs legacy and ref64."""
 
 import unittest
 from test.stealth.devices import requires_cuda
@@ -32,7 +32,7 @@ def ref64_step(params, x):
     """params: (mu_w, var_w, mu_b, var_b) per layer.
 
     Returns per layer the [weight, bias] (mu, var) after one step and the
-    operands of its D2 gate: the layer input mu_a, its output delta dmu_z,
+    operands of its tolerance: the layer input mu_a, its output delta dmu_z,
     and its weight and bias variances as Operands names them.
     """
     mu_a, var_a = x.mu_a, x.var_a

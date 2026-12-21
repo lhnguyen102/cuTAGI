@@ -1,4 +1,4 @@
-"""Float64 reference for Linear: z = x W^T + b (design 5.2, 5.5).
+"""Float64 reference for Linear: z = x W^T + b.
 
 Shapes: x (M, in), W (out, in), b (out,), z (M, out).
 """
