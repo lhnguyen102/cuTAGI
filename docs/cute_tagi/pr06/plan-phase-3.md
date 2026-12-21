@@ -7,6 +7,10 @@ design: sec 5.6 (graph), 5.8 (shims), 9 (V2) · depends: pr06.2 · branch: cute/
 - C25: a plan frees an edge after its last reader (an act input, any edge in eval) and later
   deltas reuse its slot. inspect needs those edges kept: e.g. a PlanKey bit that keeps every
   edge to the end
+- C26: a view node has no slot: Plan::edge of its output is a part of its input's slot, so
+  inspect reads it there. node paths: Net holds NamedLayers (layer path); primitives are made
+  per trace and have no path, so graph() names them by kind + node id. Module exists
+  (pytagi/stealth/module.py): ResNetBlock / LayerBlock subclass it
 
 ## Objective
 users can see the traced graph and read any node's moments, and old scripts using

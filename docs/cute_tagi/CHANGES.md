@@ -24,6 +24,38 @@ edited: files changed (design sections, phase files)
 
 ## Entries
 
+### C26  2026-12-20  found in pr06.2  ->  affects pr06 (phase 3), pr08 (phase 3), pr12 (phase 1)
+what:   views alias the slot of their input only where the output is contiguous in it: reshape,
+        flatten, split along a dimension whose leading dimensions are all 1
+        (Layer::view_offset). permute, other splits and cat copy with kern::copy (CopyLayout,
+        rank <= 4); the backward of every view and of cat copies the delta. cat in place and
+        delta aliasing of views are left to pr12.1 (D26). kern:: gains add, mul_const, zero,
+        copy (kern/elementwise.h). Plan::delta(NodeId) -> output_delta(output index); a net
+        input that no output depends on gets input delta 0. Net(NamedLayers, TraceFn): layers
+        by path, state_dict keys =
+        layer path ("block.linear.weight.mu"; Sequential keeps "0.weight.mu").
+        Net::forward(vector<HostMoments>) -> vector<Moments>, input_delta() -> one per input;
+        Python net(mu, var) for one input, net(Moments, ...) for several; several outputs come
+        back as a tuple. observe(vector<Observation{output index, model}>); Python
+        net.observe({out: (y, model)}) keys by the returned Moments objects (Moments compares
+        by identity now). Plan::backward runs a node only if one of its inputs' delta is
+        needed (generalizes pr06.1's skip of nodes that read only net inputs). a node whose
+        output nothing reads runs forward, skips backward and zeroes its param deltas (closes
+        C25's open point). a layer with params at two nodes raises (tied weights: sec 11).
+        var decay skips every readout: a node with params whose output reaches no other node
+        with params (was: the last node with params). Python: TracedMoments (subclass of
+        Moments) is the trace placeholder; Layer base class; split / reshape / flatten /
+        permute / cat follow torch. "views copy no data" is tested through the eval pool
+        bytes, not a pointer accessor
+why:    Moments edges have no strides (C5), so a permute or a split of an inner dimension
+        cannot be a view; strides on edges would touch every layer (owner decision: alias +
+        copy). backward overwrites din (Layer contract), so a view that aliased its delta
+        would need region bookkeeping in the plan. Sequential's chain trace had no names to
+        give a Module's layers. several heads each are a readout; the last one alone would
+        decay the others. MNIST MLP pool bytes unchanged from pr06.1 (pr06/results.md)
+edited: 2026-12-13_design.md D21, D26, sec 5.2, 5.4, 5.5, 5.6, 5.8, 5.9; pr06/plan-phase-3.md,
+        pr08/plan-phase-3.md, pr12/plan-phase-1.md
+
 ### C25  2026-12-20  found in pr06.1  ->  affects pr06 (phases 2, 3), pr07 (phase 2), pr08 (phase 3), pr09 (phase 2)
 what:   PlanKey = (input shapes, train); pr08.3 adds sparse. net.train() / net.eval() exist
         from pr06.1 (planned in pr07.2; Ctx.train stays there). an eval plan is forward only:

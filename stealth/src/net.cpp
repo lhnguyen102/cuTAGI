@@ -6,11 +6,32 @@
 #include <utility>
 
 #include "stealth/cuda_check.h"
+#include "stealth/kern/provider.h"
 #include "stealth/moments_view.h"
 
 namespace stealth {
+namespace {
 
-Net::Net(std::vector<std::shared_ptr<Layer>> layers, TraceFn trace)
+// The nodes with parameters whose output reaches no other node with
+// parameters.
+std::vector<bool> readout_nodes(const Tape& tape) {
+    std::vector<bool> reaches_params(tape.shapes.size(), false);
+    std::vector<bool> readouts(tape.nodes.size(), false);
+    for (size_t i = tape.nodes.size(); i-- > 0;) {
+        const TapeNode& node = tape.nodes[i];
+        const bool has_params = !node.layer->params().empty();
+        readouts[i] = has_params && !reaches_params[node.out];
+        for (NodeId id : node.in) {
+            reaches_params[id] =
+                reaches_params[id] || has_params || reaches_params[node.out];
+        }
+    }
+    return readouts;
+}
+
+}  // namespace
+
+Net::Net(NamedLayers layers, TraceFn trace)
     : layers_(std::move(layers)), trace_(std::move(trace)) {}
 
 void Net::DestroyStream::operator()(Stream stream) const {
@@ -28,7 +49,7 @@ void Net::to(kern::Provider provider) {
         check_cuda(cudaStreamCreate(&stream), "Net::to");
         stream_.reset(stream);
     }
-    for (const auto& layer : layers_) {
+    for (const auto& [path, layer] : layers_) {
         for (Param* param : layer->params()) {
             param->value = param->value.copy_to(provider);
             param->delta = MomentsBuffer(provider, param->value.shape());
@@ -45,7 +66,7 @@ void Net::train() { train_ = true; }
 void Net::eval() { train_ = false; }
 
 void Net::require_params_here() const {
-    for (const auto& layer : layers_) {
+    for (const auto& [path, layer] : layers_) {
         for (const Param* param : layer->params()) {
             if (param->value.provider() != provider_) {
                 throw std::runtime_error(
@@ -64,6 +85,17 @@ void Net::require_train_plan(const char* caller) const {
     }
 }
 
+void Net::require_one_output(const char* caller) const {
+    if (!has_output_) {
+        throw std::runtime_error(std::string(caller) + ": call forward first");
+    }
+    if (plan_->tape().outputs.size() != 1) {
+        throw std::invalid_argument(
+            std::string(caller) +
+            ": the net has several outputs; observe each of them");
+    }
+}
+
 Plan& Net::plan_for(const PlanKey& key) {
     for (const auto& plan : plans_) {
         if (plan->key() == key) {
@@ -71,22 +103,28 @@ Plan& Net::plan_for(const PlanKey& key) {
         }
     }
     Tape tape = trace_(key.inputs);
-    if (tape.inputs.size() != 1 || tape.outputs.size() != 1 ||
-        !(tape.shapes[tape.inputs[0]] == key.inputs[0])) {
+    bool inputs_match = tape.inputs.size() == key.inputs.size();
+    for (size_t j = 0; inputs_match && j < key.inputs.size(); j++) {
+        inputs_match = tape.shapes[tape.inputs[j]] == key.inputs[j];
+    }
+    if (!inputs_match || tape.outputs.empty()) {
         throw std::invalid_argument(
-            "Net: the trace must have one input, of the given shape, and one "
-            "output");
+            "Net: the trace must have the given inputs, of the given shapes, "
+            "and an output");
     }
     plans_.push_back(std::make_unique<Plan>(Plan::build(std::move(tape), key)));
     plan_builds_++;
     return *plans_.back();
 }
 
-Moments Net::forward(const float* mu_x, const float* var_x,
-                     const Shape& shape) {
+std::vector<Moments> Net::forward(const std::vector<HostMoments>& inputs) {
     has_output_ = has_delta_z_ = has_input_delta_ = false;
     require_params_here();
-    plan_ = &plan_for({{shape}, train_});
+    PlanKey key{{}, train_};
+    for (const HostMoments& input : inputs) {
+        key.inputs.push_back(input.shape);
+    }
+    plan_ = &plan_for(key);
     const std::vector<size_t>& slot_floats = plan_->slot_floats();
     if (pool_.size() < slot_floats.size()) {
         pool_.resize(slot_floats.size());
@@ -95,39 +133,64 @@ Moments Net::forward(const float* mu_x, const float* var_x,
         pool_[i].reserve(provider_, slot_floats[i]);
     }
     const Tape& tape = plan_->tape();
-    copy_from_host(provider_, plan_->edge(pool_, tape.inputs[0]), mu_x, var_x);
+    for (size_t j = 0; j < inputs.size(); j++) {
+        copy_from_host(provider_, plan_->edge(pool_, tape.inputs[j]),
+                       inputs[j].mu, inputs[j].var);
+    }
     Ctx ctx = this->ctx();
     plan_->forward(ctx, pool_);
     has_output_ = true;
-    return plan_->edge(pool_, tape.outputs[0]);
+    std::vector<Moments> outputs;
+    for (NodeId id : tape.outputs) {
+        outputs.push_back(plan_->edge(pool_, id));
+    }
+    return outputs;
 }
 
 void Net::observe(const ObservationModel& model) {
+    require_one_output("Net::observe");
+    observe(std::vector<Observation>{{0, &model}});
+}
+
+void Net::observe(const std::vector<Observation>& observations) {
     if (!has_output_) {
         throw std::runtime_error("Net::observe: call forward first");
     }
     require_train_plan("Net::observe");
+    const std::vector<NodeId>& outputs = plan_->tape().outputs;
+    std::vector<const ObservationModel*> model_of(outputs.size(), nullptr);
+    for (const Observation& observation : observations) {
+        if (observation.output >= outputs.size() ||
+            model_of[observation.output] != nullptr) {
+            throw std::invalid_argument("Net::observe: output " +
+                                        std::to_string(observation.output) +
+                                        " does not exist or is observed twice");
+        }
+        model_of[observation.output] = observation.model;
+    }
     has_delta_z_ = false;
-    const NodeId output = plan_->tape().outputs[0];
     Ctx ctx = this->ctx();
-    model.delta(ctx, plan_->edge(pool_, output), plan_->delta(pool_, output));
+    for (size_t i = 0; i < outputs.size(); i++) {
+        const MomentsDelta delta = plan_->output_delta(pool_, i);
+        if (model_of[i] == nullptr) {
+            kern::zero(provider_, as_moments(delta), ctx.stream);
+        } else {
+            model_of[i]->delta(ctx, plan_->edge(pool_, outputs[i]), delta);
+        }
+    }
     has_delta_z_ = true;
 }
 
 void Net::set_delta_z(const float* dmu_z, const float* dvar_z,
                       const Shape& shape) {
-    if (!has_output_) {
-        throw std::runtime_error("Net::set_delta_z: call forward first");
-    }
+    require_one_output("Net::set_delta_z");
     require_train_plan("Net::set_delta_z");
-    const NodeId output = plan_->tape().outputs[0];
-    if (!(shape == plan_->tape().shapes[output])) {
+    const MomentsDelta delta = plan_->output_delta(pool_, 0);
+    if (!(shape == delta.shape)) {
         throw std::invalid_argument(
             "Net::set_delta_z: the delta and the output differ in shape");
     }
-    const MomentsDelta delta = plan_->delta(pool_, output);
-    copy_from_host(provider_, {delta.dmu, delta.dvar, nullptr, shape}, dmu_z,
-                   dvar_z);
+    copy_from_host(provider_, as_moments(delta), dmu_z, dvar_z);
     has_delta_z_ = true;
 }
 
@@ -141,8 +204,11 @@ void Net::backward() {
     std::vector<MomentsDelta> input_deltas;
     if (input_state_update) {
         const Tape& tape = plan_->tape();
-        input_delta_.reserve(provider_, tape.shapes[tape.inputs[0]]);
-        input_deltas.push_back(input_delta_.as_delta());
+        input_deltas_.resize(tape.inputs.size());
+        for (size_t j = 0; j < tape.inputs.size(); j++) {
+            input_deltas_[j].reserve(provider_, tape.shapes[tape.inputs[j]]);
+            input_deltas.push_back(input_deltas_[j].as_delta());
+        }
     }
     Ctx ctx = this->ctx();
     plan_->backward(ctx, pool_, input_deltas);
@@ -150,16 +216,16 @@ void Net::backward() {
     has_param_delta_ = true;
 }
 
-MomentsDelta Net::input_delta() const {
+std::vector<MomentsDelta> Net::input_delta() const {
     if (!has_input_delta_) {
         throw std::runtime_error(
             "Net::input_delta: set input_state_update, then call backward");
     }
-    const Tape& tape = plan_->tape();
-    if (tape.inputs[0] == tape.outputs[0]) {
-        return plan_->delta(pool_, tape.outputs[0]);
+    std::vector<MomentsDelta> deltas;
+    for (size_t j = 0; j < plan_->tape().inputs.size(); j++) {
+        deltas.push_back(input_deltas_[j].as_delta());
     }
-    return input_delta_.as_delta();
+    return deltas;
 }
 
 size_t Net::debug_buffer_bytes() const {
@@ -178,19 +244,15 @@ void Net::step() {
     Ctx ctx = this->ctx();
     const float var_factor = var_decay_.next_factor();
     const Tape& tape = plan_->tape();
-    const TapeNode* readout = nullptr;  // the last node with parameters
-    for (const TapeNode& node : tape.nodes) {
-        if (!node.layer->params().empty()) {
-            readout = &node;
-        }
-    }
-    for (const TapeNode& node : tape.nodes) {
+    const std::vector<bool> readouts = readout_nodes(tape);
+    for (size_t i = 0; i < tape.nodes.size(); i++) {
+        const TapeNode& node = tape.nodes[i];
         // The batch size of legacy Linear: all input dimensions but the last.
         const size_t batch_size = row_major(tape.shapes[node.in[0]]).rows;
         const float cap_factor = cap_factor_ > 0.0f
                                      ? cap_factor_
                                      : update::default_cap_factor(batch_size);
-        const bool is_readout = &node == readout;
+        const bool is_readout = readouts[i];
         for (Param* param : node.layer->params()) {
             const bool decays = !is_readout && update::has_var_decay(*param);
             update::step(ctx, *param, cap_factor, decays ? var_factor : 1.0f);
@@ -208,9 +270,9 @@ void Net::set_var_decay(float tau, float min_gain) {
 
 std::vector<std::pair<std::string, Param*>> Net::named_params() const {
     std::vector<std::pair<std::string, Param*>> named;
-    for (size_t i = 0; i < layers_.size(); i++) {
-        for (Param* param : layers_[i]->params()) {
-            named.emplace_back(std::to_string(i) + "." + param->name, param);
+    for (const auto& [path, layer] : layers_) {
+        for (Param* param : layer->params()) {
+            named.emplace_back(path + "." + param->name, param);
         }
     }
     return named;

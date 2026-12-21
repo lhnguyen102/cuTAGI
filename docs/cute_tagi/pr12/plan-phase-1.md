@@ -9,6 +9,10 @@ design: sec 2 (fused jcb), 5.2 (GemmEpi), 5.6 (passes), 11.3 · depends: pr07, p
   finish_parts in moment_gemm.cu is its epilogue (bias, var scale)
 - C19: the epilogue calls act_at(act, mu, var, index) from src/kern/act_math.h; index = row-major
   index of the output (EvenExp reads its parity), var out comes from act_at
+- C26: primitives copy where pr06.2 left them simple: cat copies its inputs (producers could
+  write into its slices), view backward copies the delta (Reshape: a copy; Slice: zero + copy
+  into the input delta), Add backward copies dout to both inputs, and a fan-out sum adds each
+  later reader's scratch slot. candidates for passes here or later; measure first
 
 ## Objective
 the Planner removes the separate activation and add passes by fusing them into the MomentGemm

@@ -57,6 +57,14 @@ def assert_var_close(new, ref, rtol=RTOL):
     _assert_within(new, ref64, rtol * np.abs(ref64), "var")
 
 
+def assert_pair_close(new, ref):
+    """new, ref: (mu, var) or (dmu, dvar) computed with a few float32
+    operations per element, as a primitive does: rtol RTOL of each."""
+    mu_ref = np.asarray(ref[0], dtype=np.float64)
+    _assert_within(new[0], mu_ref, RTOL * np.abs(mu_ref), "mu")
+    assert_var_close(new[1], ref[1])
+
+
 def assert_step_close(before, new, ref, delta_mu_atol, rtol=RTOL):
     """A parameter after a step: within the gate of the delta that was added.
 

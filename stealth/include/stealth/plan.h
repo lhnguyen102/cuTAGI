@@ -25,11 +25,16 @@ bool operator==(const PlanKey& a, const PlanKey& b);
 using BufferPool = std::vector<Buffer>;
 
 // Runs a Tape. Each edge and each delta has a slot of the pool from the step
-// that writes it to the last step that reads it, so later ones reuse it.
+// that writes it to the last step that reads it, so later ones reuse it. The
+// output of a view (Layer::view_offset) shares the slot of its input.
+//
+// The delta of an edge is the sum of the deltas that its readers give it,
+// a net output counting as a reader: the first in backward order writes it,
+// each later one is added, so the sum has a fixed order.
 class Plan {
    public:
-    // Throws std::invalid_argument if an edge is read more than once
-    // (fan-out), counting the net outputs as a read.
+    // Throws std::invalid_argument if a layer with parameters runs at more
+    // than one node.
     static Plan build(Tape tape, const PlanKey& key);
 
     const PlanKey& key() const { return key_; }
@@ -39,24 +44,43 @@ class Plan {
     const std::vector<size_t>& slot_floats() const { return slot_floats_; }
 
     Moments edge(const BufferPool& pool, NodeId id) const;
-    // Only for an output or an edge between two nodes, in a train plan.
-    MomentsDelta delta(const BufferPool& pool, NodeId id) const;
+    // The delta of the i-th output, which the caller writes. Train plans only.
+    MomentsDelta output_delta(const BufferPool& pool, size_t i) const;
 
     // The caller writes the net inputs first.
     void forward(Ctx& ctx, const BufferPool& pool);
 
-    // The caller writes the delta of each output first. Writes one delta per
-    // net input into input_deltas; if it is empty, a node that reads only net
-    // inputs skips backward. Runs again with the same result, as it changes
-    // no edge that a Saved points to and no output delta.
+    // The caller writes the delta of every output first. input_deltas: one
+    // per net input, written here, or empty: then no node computes a delta
+    // that only net inputs need. Runs again with the same result, as it
+    // changes no edge that a Saved points to and no output delta.
     void backward(Ctx& ctx, const BufferPool& pool,
                   const std::vector<MomentsDelta>& input_deltas);
 
    private:
+    // Where a reader of an edge writes its part of the edge's delta.
+    struct DeltaSource {
+        bool adds;    // to the delta: an earlier reader in backward wrote it
+        int scratch;  // slot it writes to instead of the delta; -1: none
+    };
+
+    MomentsDelta delta_of(const BufferPool& pool, NodeId id,
+                          const std::vector<MomentsDelta>& input_deltas) const;
+    MomentsDelta in_slot(const BufferPool& pool, int slot, NodeId id) const;
+    bool is_view(int node) const;
+
     Tape tape_;
     PlanKey key_;
-    std::vector<int> edge_slot_;   // by NodeId
-    std::vector<int> delta_slot_;  // by NodeId; -1: no delta
+    std::vector<NodeId> root_;      // by edge: the edge whose slot it is in
+    std::vector<size_t> offset_;    // by edge: its first element in root_
+    std::vector<int> edge_slot_;    // by edge; -1 unless a root
+    std::vector<int> delta_slot_;   // by edge; -1: net input, or no reader
+    std::vector<int> output_slot_;  // by output: its delta
+    std::vector<DeltaSource> output_source_;           // by output
+    std::vector<std::vector<DeltaSource>> in_source_;  // by node, by input
+    std::vector<int> input_index_;       // by edge: index of a net input, or -1
+    std::vector<bool> live_;             // by node: a delta reaches its output
+    std::vector<NodeId> unread_inputs_;  // net inputs no delta reaches
     std::vector<size_t> slot_floats_;
     std::vector<Saved> saved_;  // by node
 };

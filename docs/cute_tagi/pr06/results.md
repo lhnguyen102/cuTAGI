@@ -17,3 +17,8 @@ plan, eval           452,608    -45%
 - the same on cpu and cuda
 - train: the output delta takes a free 100-wide slot (best fit), so the inner deltas
   need two more: 1294 (mu, var) pairs per row where an ideal fit needs 1204 (616,448 B, -25%)
+
+## Phase 2: peak buffer bytes after the rewrite of Plan
+
+same net, batch and count as phase 1: 662,528 B train, 452,608 B eval, cpu and cuda, unchanged.
+the fan-out sum adds scratch slots only where an edge has more than one reader; a chain has none.

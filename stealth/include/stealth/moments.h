@@ -39,4 +39,9 @@ struct MomentsDelta {
     Shape shape;
 };
 
+// For kernels that treat both alike: copies, sums.
+inline Moments as_moments(const MomentsDelta& delta) {
+    return {delta.dmu, delta.dvar, nullptr, delta.shape};
+}
+
 }  // namespace stealth

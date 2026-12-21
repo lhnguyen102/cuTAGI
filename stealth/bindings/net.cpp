@@ -43,19 +43,35 @@ void set_param(Layer& layer, const std::string& name, const Array& mu,
     value.copy_from_host(mu.data(), var.data());
 }
 
-std::pair<Array, Array> forward(Net& net, const Array& mu_x,
-                                const std::optional<Array>& var_x) {
-    const Shape shape = shape_of(mu_x);
-    if (var_x) {
-        require_shape(*var_x, shape, "var_x");
+std::vector<std::pair<Array, Array>> forward(
+    Net& net,
+    const std::vector<std::pair<Array, std::optional<Array>>>& inputs) {
+    std::vector<HostMoments> host_inputs;
+    for (const auto& [mu, var] : inputs) {
+        const Shape shape = shape_of(mu);
+        if (var) {
+            require_shape(*var, shape, "var_x");
+        }
+        host_inputs.push_back({mu.data(), var ? var->data() : nullptr, shape});
     }
-    return to_numpy(
-        net.provider(),
-        net.forward(mu_x.data(), var_x ? var_x->data() : nullptr, shape));
+    std::vector<std::pair<Array, Array>> outputs;
+    for (const Moments& output : net.forward(host_inputs)) {
+        outputs.push_back(to_numpy(net.provider(), output));
+    }
+    return outputs;
 }
 
-std::unique_ptr<Net> make_net(std::vector<std::shared_ptr<Layer>> layers,
-                              const py::function& trace) {
+void observe(
+    Net& net,
+    const std::vector<std::pair<size_t, const ObservationModel*>>& models) {
+    std::vector<Observation> observations;
+    for (const auto& [output, model] : models) {
+        observations.push_back({output, model});
+    }
+    net.observe(observations);
+}
+
+std::unique_ptr<Net> make_net(NamedLayers layers, const py::function& trace) {
     return std::make_unique<Net>(
         std::move(layers), [trace](const std::vector<Shape>& inputs) {
             py::list shapes;
@@ -116,6 +132,12 @@ void bind_net(py::module_& m) {
                  return tracer.input(shape_from(shape));
              })
         .def("call", &Tracer::call)
+        .def("shape",
+             [](const Tracer& tracer, NodeId id) {
+                 const Shape& shape = tracer.shape(id);
+                 return py::tuple(py::cast(
+                     std::vector<int>(shape.dims, shape.dims + shape.rank)));
+             })
         .def("output", &Tracer::output)
         .def("finish", &Tracer::finish);
 
@@ -131,14 +153,19 @@ void bind_net(py::module_& m) {
         .def_property_readonly("debug_plan_builds", &Net::debug_plan_builds)
         .def_property_readonly("debug_buffer_bytes", &Net::debug_buffer_bytes)
         .def("forward", &forward)
-        .def("observe", &Net::observe)
+        .def("observe",
+             py::overload_cast<const ObservationModel&>(&Net::observe))
+        .def("observe", &observe)
         .def("set_delta_z", &set_delta_z)
         .def("backward", &Net::backward)
         .def("input_delta",
              [](const Net& net) {
-                 const MomentsDelta delta = net.input_delta();
-                 return to_numpy(net.provider(),
-                                 {delta.dmu, delta.dvar, nullptr, delta.shape});
+                 std::vector<std::pair<Array, Array>> deltas;
+                 for (const MomentsDelta& delta : net.input_delta()) {
+                     deltas.push_back(
+                         to_numpy(net.provider(), as_moments(delta)));
+                 }
+                 return deltas;
              })
         .def("step", &Net::step)
         .def("set_cap_factor", &Net::set_cap_factor)

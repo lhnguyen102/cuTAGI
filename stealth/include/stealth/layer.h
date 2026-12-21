@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -63,6 +65,13 @@ class Layer {
     // those edges unchanged until this layer has run backward.
     virtual bool saves_input() const { return true; }
     virtual bool saves_output() const { return false; }
+
+    // If the output is the elements of in[0] from this one on, in the same
+    // order, a plan places the output there and does not run forward.
+    virtual std::optional<size_t> view_offset(
+        const std::vector<Shape>& /*in*/) const {
+        return std::nullopt;
+    }
 };
 
 }  // namespace stealth

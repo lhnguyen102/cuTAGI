@@ -6,7 +6,7 @@
 
 namespace stealth {
 
-const Shape& Tracer::shape_of(NodeId id) const {
+const Shape& Tracer::shape(NodeId id) const {
     if (id < 0 || static_cast<size_t>(id) >= tape_.shapes.size()) {
         throw std::out_of_range("Tracer: no edge #" + std::to_string(id));
     }
@@ -28,7 +28,7 @@ NodeId Tracer::call(std::shared_ptr<Layer> layer,
                     const std::vector<NodeId>& in) {
     std::vector<Shape> in_shapes;
     for (NodeId id : in) {
-        in_shapes.push_back(shape_of(id));
+        in_shapes.push_back(shape(id));
     }
     const NodeId out = add_edge(layer->out_shape(in_shapes));
     tape_.nodes.push_back({std::move(layer), in, out});
@@ -36,7 +36,7 @@ NodeId Tracer::call(std::shared_ptr<Layer> layer,
 }
 
 void Tracer::output(NodeId id) {
-    shape_of(id);
+    shape(id);
     tape_.outputs.push_back(id);
 }
 

@@ -16,13 +16,28 @@
 
 namespace stealth {
 
-// Parameter tensors in layer order, named as torch.nn.Sequential names them
-// plus ".mu" or ".var": "0.weight.mu".
+// Parameter tensors in layer order, named by the path of their layer plus
+// ".mu" or ".var": "0.weight.mu", "block.linear.bias.var".
 using StateDict = std::vector<std::pair<std::string, HostTensor>>;
 
-// Records the layer calls of a forward pass on inputs of the given shapes, one
-// input and one output.
+// Layers by path, as torch.nn.Module.named_modules names them.
+using NamedLayers = std::vector<std::pair<std::string, std::shared_ptr<Layer>>>;
+
+// Records the layer calls of a forward pass on inputs of the given shapes.
 using TraceFn = std::function<Tape(const std::vector<Shape>& inputs)>;
+
+// A net input in host memory. A null var means zero variance.
+struct HostMoments {
+    const float* mu;
+    const float* var;
+    Shape shape;
+};
+
+// An observation of the output with this index.
+struct Observation {
+    size_t output;
+    const ObservationModel* model;
+};
 
 // Layers that run as `trace` records them. A forward pass traces and builds a
 // Plan once per PlanKey and reuses it after. The tensors passed in are in host
@@ -30,7 +45,7 @@ using TraceFn = std::function<Tape(const std::vector<Shape>& inputs)>;
 class Net {
    public:
     // `layers` hold the parameters, in state_dict order.
-    Net(std::vector<std::shared_ptr<Layer>> layers, TraceFn trace);
+    Net(NamedLayers layers, TraceFn trace);
 
     // Moves the parameters. Their deltas restart at zero, and the next call
     // must be forward. A new net runs on the CPU.
@@ -42,13 +57,17 @@ class Net {
     void train();
     void eval();
 
-    // A null var_x means zero variance.
-    Moments forward(const float* mu_x, const float* var_x, const Shape& shape);
+    // One per net input. Returns the outputs.
+    std::vector<Moments> forward(const std::vector<HostMoments>& inputs);
 
-    // Sets the delta of the last output from an observation of it.
+    // Sets the delta of the output of a net with one output from an
+    // observation of it.
     void observe(const ObservationModel& model);
 
-    // The delta of the last output, in the shape of that output.
+    // Sets the delta of each observed output; the others get delta 0.
+    void observe(const std::vector<Observation>& observations);
+
+    // The delta of the output of a net with one output, in its shape.
     void set_delta_z(const float* dmu_z, const float* dvar_z,
                      const Shape& shape);
 
@@ -56,7 +75,8 @@ class Net {
     // input_state_update is set.
     void backward();
 
-    MomentsDelta input_delta() const;
+    // One per net input.
+    std::vector<MomentsDelta> input_delta() const;
 
     // Adds the deltas of the last backward pass to the parameters.
     void step();
@@ -65,8 +85,9 @@ class Net {
     // default, update::default_cap_factor of each layer's batch size.
     void set_cap_factor(float cap_factor);
 
-    // update::VarDecay on the weights of every layer but the readout, the last
-    // layer with parameters. Keeps the number of steps decayed so far.
+    // update::VarDecay on the weights of every layer but the readouts: the
+    // layers with parameters that no other layer with parameters reads from.
+    // Keeps the number of steps decayed so far.
     void set_var_decay(float tau, float min_gain);
 
     StateDict state_dict() const;
@@ -91,12 +112,14 @@ class Net {
     void require_params_here() const;
     // Throws if the last forward pass was for evaluation.
     void require_train_plan(const char* caller) const;
+    // Throws unless there was a forward pass and it had one output.
+    void require_one_output(const char* caller) const;
     Ctx ctx();
     Plan& plan_for(const PlanKey& key);
-    // "<layer index>.<param name>" -> parameter.
+    // "<layer path>.<param name>" -> parameter.
     std::vector<std::pair<std::string, Param*>> named_params() const;
 
-    std::vector<std::shared_ptr<Layer>> layers_;
+    NamedLayers layers_;
     TraceFn trace_;
     kern::Provider provider_ = kern::Provider::kCpu;
     std::unique_ptr<CUstream_st, DestroyStream> stream_;
@@ -105,7 +128,7 @@ class Net {
     std::vector<std::unique_ptr<Plan>> plans_;
     Plan* plan_ = nullptr;  // of the last forward pass
     BufferPool pool_;
-    MomentsBuffer input_delta_;
+    std::vector<MomentsBuffer> input_deltas_;
     int plan_builds_ = 0;
     // What the next calls may use: a forward pass, a delta of its output,
     // parameter deltas not yet stepped.

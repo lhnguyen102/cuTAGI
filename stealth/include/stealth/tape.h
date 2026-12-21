@@ -36,11 +36,12 @@ class Tracer {
 
     void output(NodeId id);
 
+    const Shape& shape(NodeId id) const;
+
     // Leaves the tracer empty.
     Tape finish();
 
    private:
-    const Shape& shape_of(NodeId id) const;
     NodeId add_edge(const Shape& shape);
 
     Tape tape_;
